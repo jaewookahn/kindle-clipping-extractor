@@ -1058,3 +1058,63 @@ KFX 파일이 있어야 가능하고, KFX 는 기기에 있습니다. 기기 재
 - 기기 재연결 후 **본문 기준 소실분 대조**
 - Scribe DB 확보 후 **PDOC 내부 ID 의 기기 간 동일성 검증**
 - 위 둘 다 지금은 재료가 없습니다
+
+## 18. `/mnt/us/system/` MTP 우회 — WiFi 파일 서버로 회수 완료 (2026-09-21)
+
+### 18.1 문제
+
+`/mnt/us/system/` (KSDK DB 위치)이 MTP 목록에 안 보인다. 파일시스템 권한
+문제가 아니다 — 루트 쉘은 자유롭게 읽기/쓰기/symlink 가능하고, symlink 로
+노출을 시도해도 **symlink 자체가 MTP 열거에 안 잡힌다**(readlink 문제가
+아니라 객체 자체가 안 보임, 실측 확인). `tizen-mtp`(MTP 담당 데몬)가
+`documents/`만 노출하도록 만들어져 있고, `/etc/mtp-responder.conf` 에는
+성능/디버그 튜닝만 있을 뿐("MTP features: Nothing yet") 노출 범위를 바꾸는
+설정 자체가 없다 — 바이너리 하드코딩으로 추정.
+
+### 18.2 기각한 대안
+
+Mass Storage 모드(기기 설정에 없음) · crond 자동화(불필요하게 복잡) ·
+MTP 설정파일 수정(해당 옵션 없음) · symlink 노출(MTP 열거에서 아예 안 보임).
+
+### 18.3 해결 — busybox telnetd + nc
+
+이 기기 busybox(v1.35.0)는 `httpd` 는 없지만 `telnetd`/`ftpd`/`tftpd`/`nc`/
+`tcpsvd`는 있다. `ftpd`는 단독 바인드를 지원하지 않는 inetd 전용 애플릿이라
+제외하고, `telnetd -F -b <IP:PORT> -l /bin/sh` 로 인증 없는 루트 쉘을
+wlan0 에 직접 띄운다(`-F` 필수 — 안 붙이면 스스로 이중 fork 로 daemonize 해서
+PID 추적이 깨짐). 이 쉘로 `/mnt/us/system/` 을 자유롭게 읽고, 실제 파일을
+맥으로 가져올 때는 텔넷 스트림 자체(IAC 이스케이프 때문에 바이너리 불안전)
+대신 그 쉘 안에서 `busybox nc -lp <포트> < 파일 &` 을 띄우고 맥에서
+`nc <IP> <포트> > 로컬파일` 로 받는다.
+
+**실기기로 end-to-end 검증 완료**: telnet 으로 루트 쉘 확보(`id` =
+`uid=0(root)`) → `nc` 로 `ksdk_annotation_v1.db`(3,686,400B) 통째로 회수 →
+유효한 SQLite 헤더 확인, `nonsyncable_annotations` 3,353행 정상 조회.
+용도 끝나면 그 쉘 안에서 바로 `kill $(cat .../httpd.pid)` 로 종료 — 기기
+재접촉 불필요.
+
+### 18.4 ⚠️ 핵심 함정 — USB 연결 중엔 WiFi 가 안 나간다
+
+`;log mrpi` 는 USB(MTP) 연결 상태에서 트리거해야 하는데, **USB 가 물려
+있는 동안은 wlan0 에 IP 가 있어도 실제로 패킷이 안 나간다**(라디오
+비활성 또는 인터페이스 우선순위 문제로 추정, 커널 레벨 원인은 미조사).
+텔넷 접속이 계속 "No route to host"/ARP `incomplete` 로 실패하다가 **USB
+케이블을 뽑는 순간 즉시 ping/telnet 성공**으로 바뀌는 것으로 실측 확인.
+
+**확정된 사용 순서**: ① USB 연결 상태로 `;log mrpi` 실행(KSDK 추출 + telnetd
+기동) → ② **USB 케이블을 뽑는다** (이 단계 빠뜨리면 서버가 떠 있어도 영원히
+못 붙는다) → ③ 맥에서 `telnet <IP> 2323` → ④ 필요하면 `nc` 로 파일 전송 →
+⑤ 텔넷 쉘 안에서 바로 kill 로 정리.
+
+⚠️ **보안**: `telnetd` 는 `httpd`/`ftpd` 와 달리 디렉터리로 못 좁히고
+**인증 없이 루트 쉘 전체**를 LAN 에 연다. 켜 두는 시간을 최소화하는 게
+유일한 방어 — 쓰고 나면 즉시 끌 것.
+
+### 18.5 남은 것
+
+- 이 흐름(접속→받기→끄기)을 파이썬 스크립트 하나로 자동화할지는 미정
+  (사용자 승인 대기)
+- USB/WiFi 상호배타의 정확한 원인(드라이버 레벨)은 미조사 — 실용적 우회로
+  충분해 더 파고들 필요는 낮음
+- 스크립트 본체는 아직 이 저장소에 커밋 안 됨 — 세션 스크래치패드에만 있음
+  (`mrinstaller_httpd.sh`, 필요 시 다음 세션이 `tools/` 에 정리해 커밋할 것)

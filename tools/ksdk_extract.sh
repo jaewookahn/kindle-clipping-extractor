@@ -14,6 +14,8 @@
 # 사용법:
 #   ksdk_extract.sh <db_path> [since_epoch_ms]
 #   since_epoch_ms 를 생략하면 전체, 주면 그 이후(created_time > 값)만.
+#   SQLITE_BIN 환경변수로 sqlite3 실행 파일 경로를 지정할 수 있다
+#   (기본값: PATH 의 "sqlite3" — 기기에 정적 빌드를 특정 경로에 둔 경우 씀).
 #
 # 출력(stdout, TSV, 헤더 없음 — kindle/ksdk_export.py 와 스키마를 맞춘다):
 #   type\tasin\tloc_start\tloc_end\tcreated_ms\tcolor\tnote_text
@@ -31,11 +33,11 @@ set -eu
 
 DB="${1:?사용법: ksdk_extract.sh <db_path> [since_epoch_ms]}"
 SINCE="${2:-0}"
+SQLITE_BIN="${SQLITE_BIN:-sqlite3}"
 
-# sqlite3 가 PATH 에 없으면(기기에 정적 빌드를 아직 안 올린 상태) 여기서
-# 바로 실패한다 — 조용히 빈 출력을 내지 않는다.
-if ! command -v sqlite3 >/dev/null 2>&1; then
-  echo "ksdk_extract.sh: sqlite3 없음 (PATH: $PATH)" >&2
+# sqlite3 를 못 찾으면 여기서 바로 실패한다 — 조용히 빈 출력을 내지 않는다.
+if ! command -v "$SQLITE_BIN" >/dev/null 2>&1; then
+  echo "ksdk_extract.sh: '$SQLITE_BIN' 없음 (PATH: $PATH)" >&2
   exit 1
 fi
 
@@ -46,7 +48,7 @@ ESC="REPLACE(REPLACE(REPLACE(COALESCE(%s, ''), CHAR(92), CHAR(92)||CHAR(92)), CH
 COLOR_EXPR=$(printf "$ESC" "json_extract(json_extract(serialized_payload,'\$.json_metadata'),'\$.mchl_color')")
 NOTE_EXPR=$(printf "$ESC" "json_extract(json_extract(serialized_payload,'\$.json_metadata'),'\$.note_text')")
 
-sqlite3 -readonly -noheader -separator "$(printf '\t')" "$DB" "
+"$SQLITE_BIN" -readonly -noheader -separator "$(printf '\t')" "$DB" "
 SELECT
   json_extract(serialized_payload,'\$.type'),
   COALESCE(json_extract(serialized_payload,'\$.book_data.asin'), ''),
