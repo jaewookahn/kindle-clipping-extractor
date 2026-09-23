@@ -1,8 +1,12 @@
 import json
 
-from kindle.clippings_db import build_row, plan_rows
+import pytest
+
+from kindle import clippings_db
+from kindle.clippings_db import _ensure_cover, build_row, plan_rows
 from kindle.keys import book_key, compute_clip_key
 from kindle.models import Clipping
+from kindle.notion_export import _NotionAPI
 
 
 def _clip(**kw):
@@ -79,6 +83,41 @@ def test_plan_excludes_last_position_and_counts_keyless():
                            _clip(kl_converted=False)],
                           primary_source="kindle-kfx", extracted_at=None)
     assert len(rows) == 1 and res.excluded == 1 and res.keyless == 1
+
+
+class _FakeApi:
+    """patch 호출만 기록한다 — 네트워크 없음."""
+    def __init__(self):
+        self.patches = []
+
+    def patch(self, path, **kw):
+        self.patches.append((path, kw))
+        class R: status_code = 200
+        return R()
+
+
+def test_existing_cover_is_never_overwritten(monkeypatch):
+    monkeypatch.setattr(clippings_db, "_get_cover_url", lambda *a, **k: pytest.fail("호출되면 안 됨"))
+    api = _FakeApi()
+    _ensure_cover(api, "page-1", {"type": "external", "external": {"url": "https://x"}}, "책", "저자")
+    assert api.patches == []
+
+
+def test_missing_cover_is_fetched_and_upgraded_to_hi_res(monkeypatch):
+    monkeypatch.setattr(clippings_db, "_get_cover_url",
+                        lambda title, author: "https://image.aladin.co.kr/product/1/2/cover200/x.jpg")
+    api = _FakeApi()
+    _ensure_cover(api, "page-1", None, "책", "저자")
+    assert len(api.patches) == 1
+    url = api.patches[0][1]["json"]["cover"]["external"]["url"]
+    assert "cover500" in url
+
+
+def test_no_cover_found_leaves_page_without_cover(monkeypatch):
+    monkeypatch.setattr(clippings_db, "_get_cover_url", lambda *a, **k: None)
+    api = _FakeApi()
+    _ensure_cover(api, "page-1", None, "책", "저자")
+    assert api.patches == []   # placeholder 를 넣지 않는다
 
 
 def test_long_body_is_split_under_notion_limit():

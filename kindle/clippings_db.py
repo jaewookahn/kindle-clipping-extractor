@@ -32,9 +32,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Iterable, Optional
 
+from kindle.covers import hi_res
 from kindle.keys import book_key, compute_clip_key, normalize_content, strip_color_tag
 from kindle.models import Clipping
-from kindle.notion_export import _NotionAPI, _clean_id, _fail, _split_chunks
+from kindle.notion_export import _NotionAPI, _clean_id, _fail, _get_cover_url, _split_chunks
 
 _COLOR_TAG = re.compile(r"^\[([A-Za-z][A-Za-z_]*)\]\s?")
 _WRITE_TYPES = ("highlight", "note", "bookmark")   # last_position 은 제외 (§6.4)
@@ -147,13 +148,33 @@ def _existing_keys(api: _NotionAPI, db_id: str, bk: str) -> dict:
         cursor = data.get("next_cursor")
 
 
+def _ensure_cover(api: _NotionAPI, page_id: str, existing_cover: Optional[dict],
+                  title: str, author: str) -> None:
+    """표지가 이미 있으면 손대지 않는다 — 사용자가 손으로 바꾼 표지를 지킨다.
+
+    KFX 내장 표지는 로컬 파일이라 Notion URL로 못 쓴다 — 외부 검색(알라딘→Yes24→
+    Google Books, `_get_cover_url`)만 쓴다. 못 찾으면 비운다 — placeholder
+    (`NO_COVER_IMG`)를 넣으면 나중에 진짜 표지로 채울 때 "이미 있음"으로 오판된다.
+    """
+    if existing_cover:
+        return
+    url = _get_cover_url(title, author)
+    if not url:
+        return
+    r = api.patch(f"/pages/{_clean_id(page_id)}",
+                  json={"cover": {"type": "external", "external": {"url": hi_res(url)}}})
+    if r.status_code >= 400:
+        _fail(r, f"표지 설정 ({title})")
+
+
 def _book_page(api: _NotionAPI, books_db: str, title: str, author: str,
                bk: str, primary_source: str) -> str:
     """통합 Books DB 의 책 페이지 — `Book Key` 로 찾고, 없으면 만든다.
 
-    이미 있으면 건드리지 않는다 (종이책 쪽이 먼저 만들었을 수 있고, 그 서지는
-    알라딘 정본이다 — §8.2). 새로 만들 때는 알라딘 조회를 아직 안 하므로 킨들
-    제목·저자로 표시하고 `Needs Book Review` 를 세운다.
+    이미 있으면 서지 속성은 건드리지 않는다 (종이책 쪽이 먼저 만들었을 수 있고,
+    그 서지는 알라딘 정본이다 — §8.2). 새로 만들 때는 알라딘 조회를 아직 안
+    하므로 킨들 제목·저자로 표시하고 `Needs Book Review` 를 세운다. 표지는
+    있든 새로 만들든 매번 `_ensure_cover` 로 확인한다 — 기존 표지는 보존된다.
     """
     r = api.post(f"/databases/{_clean_id(books_db)}/query", json={
         "filter": {"property": "Book Key", "rich_text": {"equals": bk}}, "page_size": 1})
@@ -161,7 +182,9 @@ def _book_page(api: _NotionAPI, books_db: str, title: str, author: str,
         _fail(r, f"Books DB 조회 ({title})")
     hits = r.json().get("results", [])
     if hits:
-        return hits[0]["id"]
+        page = hits[0]
+        _ensure_cover(api, page["id"], page.get("cover"), title, author)
+        return page["id"]
     r = api.post("/pages", json={
         "parent": {"database_id": _clean_id(books_db)},
         "properties": {
@@ -177,7 +200,9 @@ def _book_page(api: _NotionAPI, books_db: str, title: str, author: str,
     })
     if r.status_code >= 400:
         _fail(r, f"Books DB 페이지 생성 ({title})")
-    return r.json()["id"]
+    page = r.json()
+    _ensure_cover(api, page["id"], page.get("cover"), title, author)
+    return page["id"]
 
 
 def plan_rows(clips: Iterable[Clipping], *, primary_source: str,
