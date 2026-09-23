@@ -171,3 +171,26 @@ https://app.notion.com/p/3e477e838d9281ce8a84e9cb8e5579b0
 **미결**: ①(실시간 뷰)이 이미 동작하므로, ②(본문 렌더링)는 "보기 좋게
 꾸민 사본"이 될 수밖에 없다 — 정본은 항상 Clippings DB. 사용자가 rendering
 자체를 원하는지(뷰만으로 충분한지) 먼저 확인이 필요할 수 있다.
+
+
+## Linked-view "feed" bug — rebuilt, re-check pending (2026-09-23)
+
+The first linked view (table, `create_database`) on the 먼저 온 미래 page
+silently ended up as an internal `type: "feed"` (undocumented view type;
+GET returns "Unsupported view type: feed") which renders titles large/bold —
+matching the reported symptom. **The cause ("opened in the Notion app and
+auto-converted") is an inference, not an observation** — the only hard
+evidence is that `last_edited_by` on the view showed a human user id, not
+this integration's. Deleting/patching that specific view via the API
+consistently 404'd once it was in this state.
+
+**Fix applied**: deleted the whole `child_database` block (not just the
+view) and recreated it fresh via `create_database` with an explicit
+`type: "table"` view only. Verified via `GET /v1/views?database_id=`: the
+new block has **exactly one view, type=table**. New block id
+`3e477e83-8d92-816d-a42e-c752bc7dea58`, view id
+`3e477e83-8d92-8148-970d-000ce9f69adf`.
+
+**Open question**: whether opening the page in the Notion app is what
+flips it. Next step is to re-`GET` this view's type *after* the user has
+opened the 먼저 온 미래 page, and report whether it changed.
