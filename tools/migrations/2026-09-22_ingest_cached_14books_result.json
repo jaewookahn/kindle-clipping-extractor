@@ -1,0 +1,115 @@
+{
+  "processed_books": [
+    {
+      "asin": "Q0M79E91I2ON20724UQ70LIHOI3UWDXV",
+      "title": "뉴로맨서",
+      "author": "윌리엄 깁슨",
+      "clips": 133
+    },
+    {
+      "asin": "W48DPCW9ADHS48KRFPLEY7215EJYUXYA",
+      "title": "먼저 온 미래",
+      "author": "장강명",
+      "clips": 250
+    },
+    {
+      "asin": "YT67I7DH0KM3DB5DCP4DJ189TRV728ML",
+      "title": "바람의 그림자 1",
+      "author": "카를로스 루이스 사폰",
+      "clips": 59
+    },
+    {
+      "asin": "AEWT9OBK554KIZD0SDWU7WG3RBJQL2MW",
+      "title": "천국의 열쇠",
+      "author": "A. J. 크로닌",
+      "clips": 1
+    },
+    {
+      "asin": "B57V46SUCZ69ZXKQNRUTJMOD1Q6XWB4F",
+      "title": "클라라와 태양",
+      "author": "가즈오 이시구로",
+      "clips": 76
+    },
+    {
+      "asin": "D8NUFF6GCGSR178G1XGD5A0B0OTY3U70",
+      "title": "The Lion, the Witch and the Wardrobe",
+      "author": "C. S. Lewis",
+      "clips": 33
+    },
+    {
+      "asin": "LSRE10EQJQ4251RYQNXMHEBETHANFX5M",
+      "title": "권력과 진보",
+      "author": "대런 아세모글루·사이먼 존슨",
+      "clips": 83
+    },
+    {
+      "asin": "07K2YWUO7JOJASORUUJWR718N2W95BFF",
+      "title": "벨킨 이야기, 스페이드 여왕",
+      "author": "",
+      "clips": 6
+    },
+    {
+      "asin": "9CLMRW8A3V1SPQ2NIPMOYETC7BJ9PCMO",
+      "title": "엘저넌에게 꽃을",
+      "author": "대니얼 키스",
+      "clips": 77
+    },
+    {
+      "asin": "NA3O15O15DH55LBA7PU3RPJZQIEEZ22A",
+      "title": "Pompeii (Harris, Robert)",
+      "author": "Robert Harris",
+      "clips": 59
+    },
+    {
+      "asin": "ZAMTKDA1NRE77OCQC6NC21RCH4GW4XZC",
+      "title": "공산당선언",
+      "author": "카를 마르크스 · 프리드리히 엥겔스",
+      "clips": 56
+    },
+    {
+      "asin": "K8SKBVN4GHDP9FJYUV3TWL023BZRDCF8",
+      "title": "멋진 신세계",
+      "author": "올더스 헉슬리",
+      "clips": 167
+    },
+    {
+      "asin": "MJLCVO19RTLASSC2X14L31UUDPZ6NE29",
+      "title": "채식주의자",
+      "author": "한강",
+      "clips": 65
+    },
+    {
+      "asin": "4FVBXAFUM2A454Y4BHK3SAOGGBNJIH0A",
+      "title": "성경전서 새번역 ver.1",
+      "author": "대한성서공회",
+      "clips": 523
+    }
+  ],
+  "skipped_no_text_cache": [
+    "1GBDDX0GU10Y17AW7QMBIF7DFDNJGISK",
+    "2MTWRE32QMOIUGA8ABXJTX38ORCRAVXU",
+    "3N6LUN4ZZJ4RUR385D9QIXYHRPE5CJKA",
+    "75B03680B0ZUXVFAUQG8GNCDWLAS8MM5",
+    "89EH7J5BPV3HKJ6JE0AAVV5LS2UAKUN1",
+    "CWZAY7V6HXWNUBD3FA1RVJZZHLZPY409",
+    "GGZLXJPVASZDCRE4IFVH0IQSS15JRLPW",
+    "H73W9KZDAT8L00U15O7LGCPWGR3UK95X",
+    "H7OCTJGYSM3Y3YAVEY8O8LX5QGWH19IB",
+    "H99J2FXWFWFRQ22U12BJDF2DZAWDV3BG",
+    "HBITNZ9BQFWJB0JJPV8HR6FPCDJ8PG3L",
+    "LDBM08DP8BXJDO6JTSYZ9N3BFP95YB8J",
+    "MKRM49TEY0ROO2YGO8J0SALG55N1T9VC",
+    "MPYIRYJGJB3X9KGLZSA5QOCUQJUG0S7V",
+    "PV4V22T81EZNKIYZ4U1031VJ4QWWA6IX",
+    "TUG3EXP23M7518UVD18LR3EEX1NOGYGR",
+    "X5Z9PZ2K1VMHS682Y7SY8MYBPSJY9XG4",
+    "YSDAVN35WJ6SPKHXZ5V75TUKJMRI09KU",
+    "Z3KB8OU0UF8BEK7SC8DMLCBWWQTX1I4Y",
+    "ZY4X9G1E9VP2883IRBI6V1H170XYQ2BE"
+  ],
+  "created": 1338,
+  "updated": 250,
+  "keyless": 0,
+  "excluded": 0,
+  "errors": []
+}
