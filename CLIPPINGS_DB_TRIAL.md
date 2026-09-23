@@ -110,3 +110,64 @@ Z3KB8OU0UF8BEK7SC8DMLCBWWQTX1I4Y  ZY4X9G1E9VP2883IRBI6V1H170XYQ2BE
    저자 토큰 정렬(§8.3 1순위)은 사용자 보류 상태 그대로입니다
 5. **표지 4권 미확보** — 알라딘·Yes24·Google Books 전부 실패(성경전서·공산당선언·
    권력과 진보·Pompeii). 재시도하면 캐시 미스만 재조회되므로 비용은 낮습니다
+
+
+## 파이프라인 흡수 + 양방향 relation + 실시간 뷰 + 렌더링 시안 (2026-09-23)
+
+### 1) 일회성 스크립트 흡수 완료
+
+`kindle/text_cache.index_by_source_name()` 로 (파일명→ASIN) 매핑을 한 번
+만들어 `process_book()` 이 KFX 를 열기 *전에* 먼저 확인한다. 이미 본문까지
+캐시된 책은 KFX 를 아예 안 열고 진행 — MacDroid 마운트가 `stat` 만 성공하고
+실제 읽기는 막혀 있어도(실측 재현) 더 이상 멈추지 않는다(§0.4 캐시 설계
+의도 그대로).
+
+**같은 14권을 정식 `sync_kfx.py --clippings-db` 경로로 재실행해 검증**:
+0바이트 placeholder KFX 로 만든 documents/ 를 대상으로 실행 →
+`생성 0 / 갱신 1,588 / 키 없음 0 / 오류 0` — 일회성 스크립트와 완전히
+동일한 결과. (경고 28개는 placeholder 파일 크기가 캐시 기록과 달라 재추출을
+한 번 시도했다가 실패 후 캐시로 대체된 것 — 실제 마운트에선 크기가 같아
+이 경고조차 없이 바로 캐시를 쓴다.) `tools/migrations/
+2026-09-22_ingest_cached_14books.py` 는 기록용으로만 남기고 재사용 금지
+주석을 달았다.
+
+### 2) 양방향 relation
+
+`Book`(Clippings→Books) 을 `single_property` → `dual_property` 로 전환,
+Books 쪽 이름 `Clippings`. **전환 자체는 기존 1,588행의 역방향을 소급
+채우지 않는다**(실측) — 클리어 후 재설정(진짜 상태 전이)이라야 Notion 이
+다시 계산한다(실측). 1,588행 전부 이 방식으로 백필, 오류 0. `NOTION_SCHEMA.md`
+갱신 필요(별도 커밋 예정).
+
+### 3) 책 페이지 실시간 클리핑 뷰 — ① 질문 답: **가능함**
+
+Notion API `2025-09-03` 의 `POST /v1/views` `create_database` 로 책 페이지
+**안에 Clippings DB 를 그 책(Book relation)으로 거른 linked view** 를 심을
+수 있다. 데이터는 한 벌 그대로다 — 사본이 아니라 필터링된 창. Location 오름차순
+정렬도 붙였다. `kindle/clippings_db.py::ensure_clippings_view()` 로 구현,
+`_book_page()` 가 책 페이지를 찾거나 만들 때마다 자동 확인(이미 있으면
+다시 안 만듦). `--no-clippings-view` 로 끌 수 있다.
+
+**실기기 확인**: 『먼저 온 미래』 책 페이지에 실제로 심어 확인함 —
+https://app.notion.com/p/3e477e838d9281ce8a84e9cb8e5579b0
+(다른 13권에는 아직 적용 안 함 — 아래 렌더링 시안 선택 후 함께 반영 예정)
+
+### 4) 책 페이지 본문 렌더링 시안 3개 (실제 책 페이지 아닌 별도 시험 페이지)
+
+『먼저 온 미래』 앞 40건(챕터 5개)으로 미리보기. 세 안 모두 페이지 맨 위
+요약 한 줄 + 챕터별 구분을 공통으로 갖는다.
+
+| 안 | 특징 | 링크 |
+|---|---|---|
+| A — 인용 + 옅은 메타 | `quote` 블록(본문) 아래 회색 이탤릭 메타 줄. 가장 담백함 | https://app.notion.com/p/3e477e838d9281d1bc42fdb0f4ed5738 |
+| B — 색상 콜아웃 | `callout` 배경색을 킨들 하이라이트 색으로(🟡🔵💗🟢🟠), 메타는 콜아웃 안 둘째 줄 | https://app.notion.com/p/3e477e838d928140ab2dcc7694c60f67 |
+| C — 챕터별 토글 | B 의 콜아웃을 챕터 단위 `toggle` 안에 접어 넣음 — 긴 책(523건) 스크롤 대응 | https://app.notion.com/p/3e477e838d9281b5a8fdc9f67901166d |
+
+색 매핑: `COLOR_CENSUS.md` 실측 6색 중 `dark_blue`·`blue` 는 Notion 배경색이
+하나(`blue_background`)뿐이라 아이콘(🔵/🔷)으로만 구분했다. 노트는 아직
+시안에 안 넣었다 — 안이 정해지면 하이라이트 바로 아래 접은 토글(💭)로
+붙일 계획.
+
+**미결**: ①(실시간 뷰)이 이미 동작하므로, ②(본문 렌더링)는 "보기 좋게
+꾸민 사본"이 될 수밖에 없다 — 정본은 항상 Clippings DB. 사용자가 rendering
+자체를 원하는지(뷰만으로 충분한지) 먼저 확인이 필요할 수 있다.

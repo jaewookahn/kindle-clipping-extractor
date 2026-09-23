@@ -12,6 +12,14 @@ fill_chapters → KL 변환)를 그대로 밟을 수 있다.** author 는 text_c
 없어 title_cache 의 제목 일치로 최선 조회한다(13/14 매칭, 1권은 빈 문자열).
 
 기기 접속·WiFi 수신 없음. 로컬 파일만 읽는다.
+
+⚠️ **2026-09-23 흡수 완료 — 이 스크립트는 기록용으로만 남긴다, 재사용 금지.**
+같은 아이디어(파일명→ASIN 매핑으로 KFX 안 열고 진행)를 `kindle/text_cache.py`
+의 `index_by_source_name()` + `sync_kfx.py` `process_book()` 에 흡수했다.
+이제는 그냥 `sync_kfx.py --kindle <documents> --ksdk-db <db> --clippings-db
+<ID> --books-db <ID>` 를 돌리면 본문 캐시가 있는 책은 자동으로 이 경로를
+탄다. 같은 14권을 정식 경로로 재실행해 "생성 0 / 갱신 1,588" 로 이 스크립트
+결과와 동일함을 확인했다(CLIPPINGS_DB_TRIAL.md).
 """
 import json
 import sys
