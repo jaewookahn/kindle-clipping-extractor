@@ -277,7 +277,8 @@ _NOTION_BASE = "https://api.notion.com/v1"
 class _NotionAPI:
     """토큰 하나로 묶인 Notion REST 세션 (429/5xx 자동 재시도)."""
 
-    def __init__(self, token: str, max_retries: int = 5, timeout: int = 30) -> None:
+    def __init__(self, token: str, max_retries: int = 5, timeout: int = 30,
+                version: str = _NOTION_API_VERSION) -> None:
         if not token:
             raise RuntimeError("Notion 토큰 누락 — NOTION_TOKEN 또는 --notion-token 확인")
         self._timeout = timeout
@@ -285,7 +286,7 @@ class _NotionAPI:
         self._session = requests.Session()
         self._session.headers.update({
             "Authorization":  f"Bearer {token}",
-            "Notion-Version": _NOTION_API_VERSION,
+            "Notion-Version": version,
             "Content-Type":   "application/json",
         })
 

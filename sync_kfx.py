@@ -92,6 +92,7 @@ from kindle.text_cache import (
     get_or_extract as text_cache_get,
     cache_key as text_cache_key,
     has as text_cache_has,
+    index_by_source_name as text_cache_index_by_name,
     DEFAULT_DIR as DEFAULT_TEXT_CACHE,
 )
 from kindle.ksdk_staleness import check as check_ksdk_staleness
@@ -390,6 +391,7 @@ def process_book(
     text_cache_dir: Optional[Path] = None,
     refresh_text: bool = False,
     allow_empty_text: bool = False,
+    text_cache_index: Optional[dict] = None,
 ) -> tuple[list[Clipping], list[str], str, str, int, list]:
     """
     YJR 파싱 → 신규 필터 → KFX 메타데이터·텍스트·페이지·KL 번호 채우기.
@@ -406,6 +408,12 @@ def process_book(
         온 클리핑을 쓴다 (펌웨어 5.19.x 이후 사이드카가 고아화된 기기).
         좌표계가 같아서(PRE-KL char offset) 이후 fill_* 와 fingerprint 는
         그대로 동작한다. 자세한 경위는 KINDLE_ANNOTATION_OUTAGE.md 참조.
+
+    text_cache_index: `kindle.text_cache.index_by_source_name()` 결과
+        (파일명 → {"asin","title"}). 주어지고 `kfx_path.name` 이 여기 있으면
+        **KFX 를 열지 않고** 이 값으로 메타데이터를 채운다. MacDroid 마운트가
+        `stat` 만 성공하고 실제 읽기는 막혀 있어도(§0.4, KINDLE_ANNOTATION_
+        OUTAGE.md) 이미 캐시된 책은 멈추지 않고 그대로 진행하기 위함이다.
     """
     global _current_book
 
@@ -428,7 +436,19 @@ def process_book(
                 return stale
         return meta
 
-    if title_cache is not None:
+    cached = text_cache_index.get(kfx_path.name) if text_cache_index else None
+    if cached is not None:
+        # 이미 본문까지 캐시된 책이다 — KFX 를 아예 열지 않는다(파일명만으로
+        # 식별). author 는 본문 캐시에 없어 title_cache 에서 같은 제목의
+        # 항목을 찾아 최선 조회한다(못 찾으면 빈 문자열).
+        author = ""
+        if title_cache is not None:
+            for e in title_cache.get("books", {}).values():
+                if e.get("title") == cached["title"] and e.get("author"):
+                    author = e["author"]
+                    break
+        meta = {"title": cached["title"], "author": author, "asin": cached["asin"]}
+    elif title_cache is not None:
         meta = get_or_extract_title(title_cache, kfx_path, _extract)
         # asin 은 나중에 추가된 필드라 예전 캐시 항목에는 없다. KSDK 매칭은
         # ASIN 이 유일한 연결고리이므로, 비어 있으면 그 책만 강제 재추출한다.
@@ -775,6 +795,10 @@ def run_pipeline(args) -> int:
     title_cache_path = Path(args.title_cache)
     title_cache = load_title_cache(title_cache_path)
 
+    # 이미 본문까지 캐시된 책은 KFX 를 열지 않고 파일명만으로 식별한다
+    # (§0.4 — 마운트가 stat 만 성공하고 실제 읽기는 막혀 있어도 멈추지 않기 위함).
+    text_cache_index = text_cache_index_by_name(text_cache_dir) if text_cache_dir else {}
+
     import os as _os
     no_progress = args.no_progress or _os.environ.get("TQDM_DISABLE", "") in ("1", "true", "yes")
 
@@ -797,6 +821,7 @@ def run_pipeline(args) -> int:
                 text_cache_dir=text_cache_dir,
                 refresh_text=args.refresh_text,
                 allow_empty_text=args.allow_empty_text,
+                text_cache_index=text_cache_index,
             )
             flush_book_log()   # 이 책의 누적 경고를 즉시 파일에 기록
             all_new.extend(new_clips)
@@ -929,7 +954,8 @@ def run_pipeline(args) -> int:
         print("\nClippings DB upsert 중 …")
         res = upsert_clippings(all_new, token=args.notion_token,
                                clippings_db=args.clippings_db, books_db=args.books_db,
-                               primary_source=primary_source, extracted_at=extracted_at)
+                               primary_source=primary_source, extracted_at=extracted_at,
+                               ensure_views=not args.no_clippings_view)
         print(f"Clippings DB 완료: 생성 {res.created} / 갱신 {res.updated} / "
               f"키 없음(미반입) {res.keyless} / 제외 {res.excluded} / 오류 {len(res.errors)}")
         for e in res.errors[:10]:
@@ -1070,6 +1096,10 @@ def main() -> None:
                              "쓰기와 로컬 fingerprint 상태를 건드리지 않는다")
     parser.add_argument("--books-db", default=None, metavar="DB_ID",
                         help="--clippings-db 와 함께 쓰는 통합 Books DB (NOTION_BOOKS_DB)")
+    parser.add_argument("--no-clippings-view", action="store_true",
+                        help="책 페이지 안에 Clippings 실시간 보기(linked database view, "
+                             "Book 로 거름)를 심지 않는다. 기본은 심음(Notion API 2025-09-03 "
+                             "Views, 총괄 지시 2026-09-23)")
     parser.add_argument("--notion-state", default=str(NOTION_DEFAULT_STATE), metavar="FILE",
                         help=f"Notion 상태 파일 경로 (기본값: {NOTION_DEFAULT_STATE})")
     parser.add_argument("--no-cover", action="store_true",

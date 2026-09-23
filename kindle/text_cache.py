@@ -57,6 +57,7 @@ __all__ = [
     "load",
     "store",
     "has",
+    "index_by_source_name",
     "get_or_extract",
 ]
 
@@ -110,6 +111,29 @@ def load(key: str, cache_dir: Path = DEFAULT_DIR) -> Optional[dict]:
 
 def has(key: str, cache_dir: Path = DEFAULT_DIR) -> bool:
     return load(key, cache_dir) is not None
+
+
+def index_by_source_name(cache_dir: Path = DEFAULT_DIR) -> dict:
+    """`source_name`(원본 KFX 파일명) → `{"asin", "title"}` 매핑.
+
+    `title_cache` 로 ASIN 을 얻으려면 결국 KFX 를 열어 메타데이터를 읽어야
+    하는데, 마운트가 `stat` 만 성공하고 실제 읽기는 막혀 있으면(위 모듈
+    docstring) 그 자리에서 멈춘다. 이 캐시는 이미 성공한 추출의 원본
+    파일명을 그대로 들고 있으므로, **읽지 않고 파일명만으로** 이미 캐시된
+    책인지 알 수 있다 — `process_book()` 이 메타데이터 추출을 시도하기
+    *전에* 먼저 확인하는 용도.
+    """
+    out: dict = {}
+    for p in Path(cache_dir).glob("*.json.gz"):
+        try:
+            with gzip.open(p, "rt", encoding="utf-8") as f:
+                d = json.load(f)
+        except Exception:
+            continue
+        name = d.get("source_name")
+        if name and d.get("asin"):
+            out[name] = {"asin": d["asin"], "title": d.get("title", "")}
+    return out
 
 
 def store(key: str, extraction: Extraction, kfx_path: Optional[Path] = None,
