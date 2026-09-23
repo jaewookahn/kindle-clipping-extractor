@@ -2,13 +2,13 @@
 """Clippings DB(클리핑 1개 = row 1개)를 Notion 에 만든다.
 
 스키마 정본: ~/prj/reading_manager/DATA_MODEL.md §5.
-Books DB(= .env 의 NOTION_DB) 와 같은 부모 페이지 아래에 만들고,
-`Book` 은 Books DB 로, `Attached To` 는 자기 자신으로 relation 을 건다.
+`Book` 은 통합 Books DB(`--books-db`, tools/notion_create_books_db.py 로 만든 것)로,
+`Attached To` 는 자기 자신으로 relation 을 건다. 부모 페이지는 Books DB 와 같은 곳.
 자기 참조는 DB 가 생긴 뒤에야 id 를 알 수 있어 생성 후 PATCH 로 붙인다.
 
 기존 DB·페이지는 읽기만 한다 — 수정·삭제하지 않는다.
 
-    python tools/notion_create_clippings_db.py [--title "Clippings"]
+    python tools/notion_create_clippings_db.py --books-db <ID> [--title "Clippings"]
 """
 from __future__ import annotations
 
@@ -64,10 +64,11 @@ def schema(books_db_id: str) -> dict:
 def main() -> int:
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     ap = argparse.ArgumentParser()
+    ap.add_argument("--books-db", required=True)
     ap.add_argument("--title", default="Clippings")
     args = ap.parse_args()
 
-    token, books_db = os.environ["NOTION_TOKEN"], os.environ["NOTION_DB"]
+    token, books_db = os.environ["NOTION_TOKEN"], args.books_db
     h = {"Authorization": f"Bearer {token}", "Notion-Version": VERSION,
          "Content-Type": "application/json"}
 

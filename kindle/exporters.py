@@ -31,9 +31,13 @@ def _chapter_dicts(chapters: List[Chapter]) -> List[dict]:
 # ---------------------------------------------------------------------------
 
 
+# 파이프라인 내부 필드 — Clippings DB 쓰기용이라 파일 산출물에는 내보내지 않는다.
+_INTERNAL_KEYS = ("char_start", "kl_converted")
+
+
 def _sync_clip_dict(c: Clipping, *, strip_keys: tuple = ()) -> dict:
     d = asdict(c)
-    for k in strip_keys:
+    for k in strip_keys + _INTERNAL_KEYS:
         d.pop(k, None)
     return {k: v for k, v in d.items() if v is not None and v != "" and v is not False}
 
@@ -179,6 +183,8 @@ def sync_export_json_grouped(clippings: List[Clipping], out: Path, meta: dict,
 
 def _clipping_to_dict(c: Clipping) -> dict:
     d = asdict(c)
+    for k in _INTERNAL_KEYS:
+        d.pop(k, None)
     # Remove None values for cleaner JSON/CSV
     return {k: v for k, v in d.items() if v is not None and v != ""}
 

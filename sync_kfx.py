@@ -524,8 +524,12 @@ def process_book(
             toc, page_map, kl_offsets, len(book_text) if book_text else None,
         )
 
+    for c in new_clips:
+        c.char_start = c.location_start
     if kl_offsets:
         fill_clipping_kindle_locations(new_clips, kl_offsets)
+        for c in new_clips:
+            c.kl_converted = c.location_start is not None
     else:
         logger.warning("[%s] Kindle Location 맵 없음 — location 번호가 raw offset으로 남음", real_title)
 
@@ -784,7 +788,8 @@ def run_pipeline(args) -> int:
         bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}, {rate_fmt}] {postfix}",
     ) as pbar:
         # rewrite-bodies: dedup 무시하고 전체 클리핑을 다시 끌어온다
-        effective_seen = set() if args.rewrite_bodies else seen_keys
+        # --clippings-db: 멱등성은 Clip Key upsert 가 맡으므로 옛 상태로 거르지 않는다
+        effective_seen = set() if (args.rewrite_bodies or args.clippings_db) else seen_keys
         for i, (kfx, sdr, stem) in enumerate(pbar, 1):
             new_clips, new_fps, real_title, author, skipped, chapters = process_book(
                 kfx, sdr, stem, effective_seen, pbar, title_cache=title_cache,
@@ -818,6 +823,25 @@ def run_pipeline(args) -> int:
 
     if not all_new:
         print("신규 클리핑이 없습니다.")
+        _print_log_summary(Path(args.log))
+        return 0
+
+    primary_source = "kindle-ksdk" if ksdk_by_asin is not None else "kindle-kfx"
+    # 추출 시각을 확실히 아는 것은 방금 WiFi 로 받은 경우뿐이다. 파일로 넘겨받은
+    # DB·TSV 는 언제 뽑은 사본인지 모른다 (mtime 은 못 믿는다 — 위 staleness 주석).
+    extracted_at = datetime.now().astimezone().isoformat() if args.wifi else None
+
+    if args.dry_run and args.clippings_db:
+        from kindle.clippings_db import plan_rows
+        rows, res = plan_rows(all_new, primary_source=primary_source,
+                              extracted_at=extracted_at)
+        print(f"\n[dry-run] Clippings DB 반입 예정: row {len(rows)} / 키 없음 {res.keyless} "
+              f"/ 제외(last_position 등) {res.excluded}")
+        for r in rows[:20]:
+            p = r.properties
+            title = "".join(t["text"]["content"] for t in p["Title"]["title"])
+            print(f"  {r.clip.clip_type:<9} L{p['Location Start']['number']!s:<6} "
+                  f"{r.clip_key[:10]}  {title[:60]}")
         _print_log_summary(Path(args.log))
         return 0
 
@@ -898,6 +922,21 @@ def run_pipeline(args) -> int:
                 summaries_by_book[title] = text
         save_cache(Path(args.summary_cache or SUM_CACHE), cache)
         print(f"요약 완료: {len(summaries_by_book)}권")
+
+    # ── 5b'. Clippings DB upsert (선택) ─────────────────────────────────
+    if args.clippings_db:
+        from kindle.clippings_db import upsert_clippings
+        print("\nClippings DB upsert 중 …")
+        res = upsert_clippings(all_new, token=args.notion_token,
+                               clippings_db=args.clippings_db, books_db=args.books_db,
+                               primary_source=primary_source, extracted_at=extracted_at)
+        print(f"Clippings DB 완료: 생성 {res.created} / 갱신 {res.updated} / "
+              f"키 없음(미반입) {res.keyless} / 제외 {res.excluded} / 오류 {len(res.errors)}")
+        for e in res.errors[:10]:
+            print(f"  [오류] {e}", file=sys.stderr)
+        # 옛 책 페이지 본문·fingerprint 상태는 이 모드에서 건드리지 않는다
+        _print_log_summary(Path(args.log))
+        return 1 if res.errors else 0
 
     # ── 5b. Notion 업로드 (선택) ─────────────────────────────────────────
     if args.notion_token and args.notion_db:
@@ -1025,6 +1064,12 @@ def main() -> None:
                         help="Notion 통합 토큰 (NOTION_TOKEN 환경변수로도 설정 가능)")
     parser.add_argument("--notion-db", default=None, metavar="DB_ID",
                         help="업로드할 Notion 데이터베이스 ID (NOTION_DB 환경변수로도 설정 가능)")
+    parser.add_argument("--clippings-db", default=None, metavar="DB_ID",
+                        help="클리핑을 Clippings DB(클리핑 1개 = row 1개)에 Clip Key 로 upsert 한다 "
+                             "(NOTION_CLIPPINGS_DB 로도 설정). 이 모드에서는 옛 책 페이지 본문 "
+                             "쓰기와 로컬 fingerprint 상태를 건드리지 않는다")
+    parser.add_argument("--books-db", default=None, metavar="DB_ID",
+                        help="--clippings-db 와 함께 쓰는 통합 Books DB (NOTION_BOOKS_DB)")
     parser.add_argument("--notion-state", default=str(NOTION_DEFAULT_STATE), metavar="FILE",
                         help=f"Notion 상태 파일 경로 (기본값: {NOTION_DEFAULT_STATE})")
     parser.add_argument("--no-cover", action="store_true",
@@ -1074,6 +1119,15 @@ def main() -> None:
         args.notion_token = os.environ.get("NOTION_TOKEN")
     if not args.notion_db:
         args.notion_db = os.environ.get("NOTION_DB")
+    if not args.clippings_db:
+        args.clippings_db = os.environ.get("NOTION_CLIPPINGS_DB")
+    if not args.books_db:
+        args.books_db = os.environ.get("NOTION_BOOKS_DB")
+    if args.clippings_db and not args.books_db:
+        parser.error("--clippings-db 는 --books-db(또는 NOTION_BOOKS_DB)가 필요합니다.")
+    if args.clippings_db and args.allow_empty_text:
+        parser.error("--clippings-db 에서는 --allow-empty-text 를 쓸 수 없습니다 — "
+                     "본문 없는 클리핑에 키를 기록하지 않는다(DATA_MODEL §6.1.1).")
 
     # 두 플래그는 2026-09-19 사고의 두 원인(덮어쓰기 / 껍데기 반입)에 각각
     # 대응하는 안전장치다. 둘 다 끄면 그날 상태로 정확히 돌아간다.
@@ -1085,7 +1139,7 @@ def main() -> None:
             "정말 필요하면 한 번에 하나씩 쓰십시오.")
 
     has_output = bool(args.output)
-    has_notion = bool(args.notion_token and args.notion_db)
+    has_notion = bool(args.notion_token and (args.notion_db or args.clippings_db))
     if not args.dry_run and not args.list_books and not has_output and not has_notion:
         parser.error("--output, --notion-token+--notion-db, --dry-run, --list-books 중 하나가 필요합니다.")
 

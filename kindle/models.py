@@ -15,6 +15,11 @@ class Clipping:
     source_file: str = ""
     recovered: bool = False      # True if content was recovered from ebook file
     chapter: Optional[str] = None  # TOC breadcrumb (e.g. "1장 › 1. 서론"), KFX only
+    # KL 변환 직전의 raw char offset. 변환하면 location_start 가 덮여 사라진다.
+    char_start: Optional[int] = None
+    # location_start/end 가 POST-KL(Kindle Location)로 변환됐는가. KL 맵이 없으면
+    # raw offset 이 그대로 남으므로 clip_key 에 쓰면 안 된다 (DATA_MODEL §7).
+    kl_converted: bool = False
 
 
 @dataclass
