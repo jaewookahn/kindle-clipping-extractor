@@ -40,11 +40,6 @@ from kindle.notion_export import _NotionAPI, _clean_id, _fail, _get_cover_url, _
 _COLOR_TAG = re.compile(r"^\[([A-Za-z][A-Za-z_]*)\]\s?")
 _WRITE_TYPES = ("highlight", "note", "bookmark")   # last_position 은 제외 (§6.4)
 
-# Views API(선형 뷰 임베드)는 2025-09-03 이상이 필요하다 — 나머지 쓰기는
-# 기존 2022-06-28 그대로 두고 이 기능만 별도 버전으로 호출한다(총괄 지시,
-# 2026-09-23: 책 페이지를 열면 클리핑이 바로 보이게, 자동으로).
-_VIEWS_API_VERSION = "2025-09-03"
-
 
 @dataclass
 class Row:
@@ -172,66 +167,18 @@ def _ensure_cover(api: _NotionAPI, page_id: str, existing_cover: Optional[dict],
         _fail(r, f"표지 설정 ({title})")
 
 
-def _clippings_data_source_id(views_api: _NotionAPI, clippings_db: str) -> str:
-    r = views_api.get(f"/databases/{_clean_id(clippings_db)}")
-    if r.status_code >= 400:
-        _fail(r, "Clippings DB data_source 조회")
-    return r.json()["data_sources"][0]["id"]
-
-
-def _has_clippings_view(views_api: _NotionAPI, book_page_id: str,
-                        clippings_ds_id: str) -> bool:
-    """책 페이지에 이미 이 Clippings 뷰가 있는지 — 매 동기화마다 새로 만들지
-    않기 위한 확인. child_database 블록의 원본 data_source 로 판별한다."""
-    r = views_api.get(f"/blocks/{_clean_id(book_page_id)}/children", params={"page_size": 100})
-    if r.status_code >= 400:
-        return False
-    for block in r.json().get("results", []):
-        if block.get("type") != "child_database":
-            continue
-        rd = views_api.get(f"/databases/{block['id']}")
-        if rd.status_code >= 400:
-            continue
-        if any(ds["id"] == clippings_ds_id for ds in rd.json().get("data_sources", [])):
-            return True
-    return False
-
-
-def ensure_clippings_view(views_api: _NotionAPI, book_page_id: str,
-                          clippings_ds_id: str) -> None:
-    """책 페이지 안에 `Book` = 이 책으로 거른 Clippings 실시간 보기를 심는다.
-
-    데이터는 한 벌이다 — 이 뷰는 사본이 아니라 Clippings DB 를 필터링해서
-    보여주는 창(linked database view, Notion API 2025-09-03 `create_database`).
-    사용자가 여기서 고치면 Clippings DB 원본이 그대로 바뀐다.
-    """
-    if _has_clippings_view(views_api, book_page_id, clippings_ds_id):
-        return
-    r = views_api.post("/views", json={
-        "create_database": {"parent": {"type": "page_id", "page_id": _clean_id(book_page_id)}},
-        "data_source_id": clippings_ds_id,
-        "name": "클리핑",
-        "type": "table",
-        "filter": {"property": "Book", "relation": {"contains": _clean_id(book_page_id)}},
-        "sorts": [{"property": "Location Start", "direction": "ascending"}],
-    })
-    if r.status_code >= 400:
-        _fail(r, "클리핑 뷰 생성")
-    db_id = r.json()["parent"]["database_id"]
-    views_api.patch(f"/databases/{db_id}", json={"title": _rt("클리핑")})
-
-
 def _book_page(api: _NotionAPI, books_db: str, title: str, author: str,
-               bk: str, primary_source: str,
-               views_api: Optional[_NotionAPI] = None,
-               clippings_ds_id: Optional[str] = None) -> str:
+               bk: str, primary_source: str) -> str:
     """통합 Books DB 의 책 페이지 — `Book Key` 로 찾고, 없으면 만든다.
 
     이미 있으면 서지 속성은 건드리지 않는다 (종이책 쪽이 먼저 만들었을 수 있고,
     그 서지는 알라딘 정본이다 — §8.2). 새로 만들 때는 알라딘 조회를 아직 안
     하므로 킨들 제목·저자로 표시하고 `Needs Book Review` 를 세운다. 표지는
     있든 새로 만들든 매번 `_ensure_cover` 로 확인한다 — 기존 표지는 보존된다.
-    `views_api`/`clippings_ds_id` 가 주어지면 클리핑 실시간 보기도 확인·심는다.
+
+    ⚠️ 클리핑 실시간 보기(linked database view)는 시도했다가 폐기됐다
+    (2026-09-23, 사용자 결정 — "Notion 의 모든 보기 형태가 부적합하다") —
+    `kindle/book_render.py` 의 책 페이지 관리 영역 렌더링으로 대체됐다.
     """
     r = api.post(f"/databases/{_clean_id(books_db)}/query", json={
         "filter": {"property": "Book Key", "rich_text": {"equals": bk}}, "page_size": 1})
@@ -241,8 +188,6 @@ def _book_page(api: _NotionAPI, books_db: str, title: str, author: str,
     if hits:
         page = hits[0]
         _ensure_cover(api, page["id"], page.get("cover"), title, author)
-        if views_api is not None:
-            ensure_clippings_view(views_api, page["id"], clippings_ds_id)
         return page["id"]
     r = api.post("/pages", json={
         "parent": {"database_id": _clean_id(books_db)},
@@ -261,8 +206,6 @@ def _book_page(api: _NotionAPI, books_db: str, title: str, author: str,
         _fail(r, f"Books DB 페이지 생성 ({title})")
     page = r.json()
     _ensure_cover(api, page["id"], page.get("cover"), title, author)
-    if views_api is not None:
-        ensure_clippings_view(views_api, page["id"], clippings_ds_id)
     return page["id"]
 
 
@@ -288,12 +231,12 @@ def plan_rows(clips: Iterable[Clipping], *, primary_source: str,
 def upsert_clippings(clips: list[Clipping], *, token: str, clippings_db: str,
                      books_db: str, primary_source: str,
                      extracted_at: Optional[str], log=print,
-                     ensure_views: bool = True) -> UpsertResult:
+                     render: bool = True) -> UpsertResult:
+    """`render=True`(기본)면 새 클리핑이 생긴 책만 책 페이지 관리 영역을
+    다시 그린다(`kindle/book_render.py`) — 갱신뿐인 책은 안 건드려 매 동기화
+    마다 API 를 낭비하지 않는다(사용자 결정 2026-09-23: "바뀐 책만 다시 그려
+    요청 수를 아끼십시오")."""
     api = _NotionAPI(token)
-    views_api = clippings_ds_id = None
-    if ensure_views:
-        views_api = _NotionAPI(token, version=_VIEWS_API_VERSION)
-        clippings_ds_id = _clippings_data_source_id(views_api, clippings_db)
 
     by_book: dict[tuple, list[Clipping]] = {}
     for c in clips:
@@ -302,8 +245,7 @@ def upsert_clippings(clips: list[Clipping], *, token: str, clippings_db: str,
     total = UpsertResult()
     for (title, author), book_clips in by_book.items():
         page_id = _book_page(api, books_db, title, author,
-                             book_key(title, author), primary_source,
-                             views_api=views_api, clippings_ds_id=clippings_ds_id)
+                             book_key(title, author), primary_source)
         rows, res = plan_rows(book_clips, primary_source=primary_source,
                               extracted_at=extracted_at, book_pages={title: page_id})
         total.keyless += res.keyless
@@ -311,6 +253,7 @@ def upsert_clippings(clips: list[Clipping], *, token: str, clippings_db: str,
         existing = _existing_keys(api, clippings_db, book_key(title, author))
 
         seen: set = set()
+        book_created = 0
         for row in rows:
             if row.clip_key in seen:
                 # 같은 실행 안에서 같은 키 — 한 row 로 합친다 (§7 신원 정의대로)
@@ -329,5 +272,17 @@ def upsert_clippings(clips: list[Clipping], *, token: str, clippings_db: str,
                                     f"{r.status_code} {r.text[:200]}")
                 continue
             setattr(total, ok_bucket, getattr(total, ok_bucket) + 1)
+            if ok_bucket == "created":
+                book_created += 1
         log(f"  {title[:40]}: 생성·갱신 {len(seen)} / 키 없음 {res.keyless}")
+
+        if render:
+            from kindle.book_render import RENDER_BLACKLIST, render_book
+            bk = book_key(title, author)
+            # 블랙리스트 책은 새 클리핑이 없어도 매번 불러 관리 영역을
+            # 걷어 낸다(멱등 — 마커가 없으면 아무것도 안 함).
+            if book_created > 0 or bk in RENDER_BLACKLIST:
+                n = render_book(api, clippings_db, page_id, bk=bk, log=log)
+                if n:
+                    log(f"    렌더링: {n}건")
     return total
