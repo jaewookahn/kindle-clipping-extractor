@@ -955,7 +955,7 @@ def run_pipeline(args) -> int:
         res = upsert_clippings(all_new, token=args.notion_token,
                                clippings_db=args.clippings_db, books_db=args.books_db,
                                primary_source=primary_source, extracted_at=extracted_at,
-                               ensure_views=not args.no_clippings_view)
+                               render=not args.no_book_render)
         print(f"Clippings DB 완료: 생성 {res.created} / 갱신 {res.updated} / "
               f"키 없음(미반입) {res.keyless} / 제외 {res.excluded} / 오류 {len(res.errors)}")
         for e in res.errors[:10]:
@@ -1096,10 +1096,10 @@ def main() -> None:
                              "쓰기와 로컬 fingerprint 상태를 건드리지 않는다")
     parser.add_argument("--books-db", default=None, metavar="DB_ID",
                         help="--clippings-db 와 함께 쓰는 통합 Books DB (NOTION_BOOKS_DB)")
-    parser.add_argument("--no-clippings-view", action="store_true",
-                        help="책 페이지 안에 Clippings 실시간 보기(linked database view, "
-                             "Book 로 거름)를 심지 않는다. 기본은 심음(Notion API 2025-09-03 "
-                             "Views, 총괄 지시 2026-09-23)")
+    parser.add_argument("--no-book-render", action="store_true",
+                        help="책 페이지 관리 영역(자동 생성 클리핑 렌더링)을 다시 그리지 "
+                             "않는다. 기본은 그림 — 새 클리핑이 생긴 책만 다시 그린다 "
+                             "(kindle/book_render.py, 사용자 결정 2026-09-23)")
     parser.add_argument("--notion-state", default=str(NOTION_DEFAULT_STATE), metavar="FILE",
                         help=f"Notion 상태 파일 경로 (기본값: {NOTION_DEFAULT_STATE})")
     parser.add_argument("--no-cover", action="store_true",
