@@ -30,3 +30,6 @@ gotong-final.md
 
 # 앱 번들 빌드 산출물 (tools/make_app.py). 아이콘 원본 assets/ 는 추적한다.
 dist/
+
+# 임시 작업/크로스빌드 산출물 (KindleTool, ARM Python 번들 등)
+scratch/

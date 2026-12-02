@@ -1,0 +1,9 @@
+# Private GitHub 업로드 설정 (/mnt/us/kingul/github_sync.conf)
+# Fine-grained PAT 발급 시 대상 레포 1개에만 Contents: Read and write 권한 부여 권장
+
+GITHUB_OWNER="jaewookahn"
+GITHUB_REPO="kindle-clippings-backup"
+GITHUB_BRANCH="main"
+GITHUB_PATH="clippings_full.tsv"
+GITHUB_TOKEN=""
+MIN_INTERVAL_SEC=300

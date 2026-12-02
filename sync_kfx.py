@@ -857,11 +857,19 @@ def run_pipeline(args) -> int:
     extracted_at = datetime.now().astimezone().isoformat() if args.wifi else None
 
     if args.dry_run and args.clippings_db:
-        from kindle.clippings_db import plan_rows
+        from kindle.clippings_db import diff_against_notion, plan_rows
         rows, res = plan_rows(all_new, primary_source=primary_source,
                               extracted_at=extracted_at)
         print(f"\n[dry-run] Clippings DB 반입 예정: row {len(rows)} / 키 없음 {res.keyless} "
               f"/ 제외(last_position 등) {res.excluded}")
+        if args.notion_token:
+            d = diff_against_notion(all_new, token=args.notion_token,
+                                    clippings_db=args.clippings_db,
+                                    primary_source=primary_source, extracted_at=extracted_at)
+            print(f"[dry-run] Notion 대조 (읽기 전용): 새로 생성 {d['new']} / 기존 갱신 {d['existing']}")
+            for title, v in sorted(d["per_book"].items(), key=lambda kv: -kv[1]["new"]):
+                if v["new"]:
+                    print(f"  신규 {v['new']:>4}  기존 {v['existing']:>4}  {title}")
         for r in rows[:20]:
             p = r.properties
             title = "".join(t["text"]["content"] for t in p["Title"]["title"])

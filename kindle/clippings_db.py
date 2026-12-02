@@ -228,14 +228,42 @@ def plan_rows(clips: Iterable[Clipping], *, primary_source: str,
     return rows, result
 
 
+def diff_against_notion(clips: list[Clipping], *, token: str, clippings_db: str,
+                        primary_source: str, extracted_at: Optional[str]) -> dict:
+    """읽기 전용 — 실제로 새로 만들어질 행과 갱신될 행을 키 단위로 센다.
+
+    드라이런용. 쓰지 않는다.
+    """
+    api = _NotionAPI(token)
+    by_book: dict[tuple, list[Clipping]] = {}
+    for c in clips:
+        by_book.setdefault((c.book_title, c.author), []).append(c)
+    out = {"new": 0, "existing": 0, "per_book": {}}
+    for (title, author), book_clips in by_book.items():
+        rows, _ = plan_rows(book_clips, primary_source=primary_source,
+                            extracted_at=extracted_at, book_pages={})
+        existing = _existing_keys(api, clippings_db, book_key(title, author))
+        keys = {r.clip_key for r in rows}
+        new = len(keys - set(existing))
+        out["new"] += new
+        out["existing"] += len(keys & set(existing))
+        out["per_book"][title] = {"new": new, "existing": len(keys & set(existing))}
+    return out
+
+
 def upsert_clippings(clips: list[Clipping], *, token: str, clippings_db: str,
                      books_db: str, primary_source: str,
                      extracted_at: Optional[str], log=print,
-                     render: bool = True) -> UpsertResult:
+                     render: bool = True,
+                     skip_existing: bool = False) -> UpsertResult:
     """`render=True`(기본)면 새 클리핑이 생긴 책만 책 페이지 관리 영역을
     다시 그린다(`kindle/book_render.py`) — 갱신뿐인 책은 안 건드려 매 동기화
     마다 API 를 낭비하지 않는다(사용자 결정 2026-09-23: "바뀐 책만 다시 그려
-    요청 수를 아끼십시오")."""
+    요청 수를 아끼십시오").
+
+    `skip_existing=True` 면 이미 Notion 에 같은 `Clip Key` 가 있는 row 는
+    PATCH 하지 않고 건너뛴다 (GitHub Actions 자동 증분 동기화용 — 수천 건
+    불필요한 PATCH 방지)."""
     api = _NotionAPI(token)
 
     by_book: dict[tuple, list[Clipping]] = {}
@@ -244,16 +272,29 @@ def upsert_clippings(clips: list[Clipping], *, token: str, clippings_db: str,
 
     total = UpsertResult()
     for (title, author), book_clips in by_book.items():
-        page_id = _book_page(api, books_db, title, author,
-                             book_key(title, author), primary_source)
+        bk = book_key(title, author)
+        existing = _existing_keys(api, clippings_db, bk)
         rows, res = plan_rows(book_clips, primary_source=primary_source,
-                              extracted_at=extracted_at, book_pages={title: page_id})
+                              extracted_at=extracted_at, book_pages={})
         total.keyless += res.keyless
         total.excluded += res.excluded
-        existing = _existing_keys(api, clippings_db, book_key(title, author))
+
+        # Fast-path: skip book completely if skip_existing and nothing new to insert
+        if skip_existing:
+            new_keys = [r.clip_key for r in rows if r.clip_key and r.clip_key not in existing]
+            if not new_keys:
+                from kindle.book_render import RENDER_BLACKLIST
+                if bk not in RENDER_BLACKLIST:
+                    total.updated += len({r.clip_key for r in rows if r.clip_key in existing})
+                    continue
+
+        page_id = _book_page(api, books_db, title, author, bk, primary_source)
+        rows, _ = plan_rows(book_clips, primary_source=primary_source,
+                            extracted_at=extracted_at, book_pages={title: page_id})
 
         seen: set = set()
         book_created = 0
+        book_skipped = 0
         for row in rows:
             if row.clip_key in seen:
                 # 같은 실행 안에서 같은 키 — 한 row 로 합친다 (§7 신원 정의대로)
@@ -261,6 +302,10 @@ def upsert_clippings(clips: list[Clipping], *, token: str, clippings_db: str,
             seen.add(row.clip_key)
             pid = existing.get(row.clip_key)
             if pid:
+                if skip_existing:
+                    book_skipped += 1
+                    total.updated += 1
+                    continue
                 r = api.patch(f"/pages/{_clean_id(pid)}", json={"properties": row.properties})
                 ok_bucket = "updated"
             else:
@@ -274,11 +319,13 @@ def upsert_clippings(clips: list[Clipping], *, token: str, clippings_db: str,
             setattr(total, ok_bucket, getattr(total, ok_bucket) + 1)
             if ok_bucket == "created":
                 book_created += 1
-        log(f"  {title[:40]}: 생성·갱신 {len(seen)} / 키 없음 {res.keyless}")
+        if skip_existing:
+            log(f"  {title[:40]}: 신규 {book_created} / 기존 스킵 {book_skipped} / 키 없음 {res.keyless}")
+        else:
+            log(f"  {title[:40]}: 생성·갱신 {len(seen)} / 키 없음 {res.keyless}")
 
         if render:
             from kindle.book_render import RENDER_BLACKLIST, render_book
-            bk = book_key(title, author)
             # 블랙리스트 책은 새 클리핑이 없어도 매번 불러 관리 영역을
             # 걷어 낸다(멱등 — 마커가 없으면 아무것도 안 함).
             if book_created > 0 or bk in RENDER_BLACKLIST:

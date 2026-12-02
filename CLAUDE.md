@@ -108,7 +108,8 @@ Colorsoft·Scribe 두 기기 모두 하이라이트를 `.yjr` 과 `My Clippings.
 `book_id` 문자열은 **파싱하지 마십시오** — id 가 UUID 인 경우가 있어 첫 `-` 로
 자르면 깨집니다. `serialized_payload` 의 `book_data` 에서 꺼내면 됩니다.
 
-→ 전체 조사 기록·측정값·기각된 가설은 **`KINDLE_ANNOTATION_OUTAGE.md`**
+→ 전체 조사 기록·측정값·기각된 가설은 **`KINDLE_ANNOTATION_OUTAGE.md`**  
+→ **2026-12-02 무인 파이프라인 완성**: 킨들 온디바이스(포터블 ARMv7 Python 3.12 + `kfxlib` + `/var/local/cc.db`)에서 원문 포함 `clippings_full.tsv`를 추출해 Private GitHub(`jaewookahn/kindle-clippings-backup`)으로 자동 푸시하고, GitHub Actions가 Notion Clippings/Books DB에 증분 반영한다 (한글 자판 `kingul` 자동 부활 및 `/mnt/us/emergency.sh` 부팅 자동화 포함). 상세는 **`ON_DEVICE_AUTO_SYNC.md`**.
 
 ---
 
