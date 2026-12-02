@@ -6,6 +6,33 @@ Kindle 기기의 하이라이트·메모·북마크를 여러 형식에서 파�
 
 ## 전체 워크플로우
 
+### A. 무인 온디바이스 자동 동기화 (FW 5.19.x+ / KSDK, 권장)
+
+펌웨어 5.19.x 이후 어노테이션이 `.yjr` 대신 기기 내부 SQLite(`ksdk_annotation_v1.db`)로 이전됨에 따라, **USB 케이블과 맥 없이** 킨들에서 직접 원문을 추출해 GitHub Actions로 Notion에 자동 반영하는 파이프라인을 지원합니다.
+
+```
+킨들 (Colorsoft SE / FW 5.19.6 / Véra 탈옥)
+  ├─ /mnt/us/emergency.sh (매 부팅 자동 실행 — ;log mrpi 불필요)
+  ├─ kingul_daemon.sh    (한글 자판 0.5초 패치 + 1초 자동 부활)
+  └─ ksdk_sync_daemon.sh (WiFi 연결 / 화면 전환 / 최대 30분 주기, 5분 쿨다운)
+       ├─ /var/local/cc.db 로 5ms 만에 ASIN → .kfx 경로 조회
+       ├─ 포터블 ARMv7 Python 3.12 + kfxlib 로 책당 1회만 파싱·캐싱
+       └─ 변경 감지 시 clippings_full.tsv (원문·제목·저자·페이지·KL·챕터·색상·메모) 자동 커밋
+               │
+               ▼
+  Private GitHub (jaewookahn/kindle-clippings-backup)
+       └─ .github/workflows/sync-notion.yml (push 감지 자동 실행)
+               │  skip_existing=True → 신규 클리핑만 생성 + 바뀐 책만 재렌더링
+               ▼
+       Notion 통합 Books DB + Clippings DB
+```
+
+- 상세 구성·실측 결과·트러블슈팅: [ON_DEVICE_AUTO_SYNC.md](ON_DEVICE_AUTO_SYNC.md)
+- 배포 및 동기화 스크립트: `tools/kindle_daemons/`, `tools/sync_full_tsv_to_notion.py`
+- KSDK 저장소 이전 조사 기록: [KINDLE_ANNOTATION_OUTAGE.md](KINDLE_ANNOTATION_OUTAGE.md)
+
+### B. USB 연결 로컬 동기화 (구형 펌웨어 / 수동 보충)
+
 ```
 킨들 USB 연결
        │
@@ -48,6 +75,8 @@ Kindle 기기의 하이라이트·메모·북마크를 여러 형식에서 파�
 | `recover_clippings.py` | 단독 실행 | My Clippings.txt 한도 초과 텍스트 복구 |
 | `notion_create_db.py` | 1회 실행 | sync_kfx 가 기대하는 스키마로 Notion 데이터베이스 자동 생성 |
 | `notion_refresh_covers.py` | 필요 시 | 기존 Notion 페이지 표지를 알라딘 표지로 일괄 교체(백필) |
+| `tools/sync_full_tsv_to_notion.py` | GitHub Actions / 단독 | 온디바이스 `clippings_full.tsv` → Notion 통합 Books/Clippings DB 증분 반영 |
+| `tools/kindle_daemons/` | 킨들 상주 데몬 | 부팅 자동화(`emergency.sh`), 한글 `kingul` 자동 부활, 온디바이스 KFX 추출·GitHub 푸시 |
 
 ---
 
@@ -553,6 +582,21 @@ python parse_clippings.py \
 
 ---
 
-## 개발 노트
+## 개발 노트 & 관련 문서
 
-역공학 과정에서 시도한 방법들과 발견한 것들은 [DEVLOG.md](DEVLOG.md)에 정리되어 있습니다.
+- [ON_DEVICE_AUTO_SYNC.md](ON_DEVICE_AUTO_SYNC.md) — 킨들 온디바이스 원문 추출, 한글 자판(`kingul`) 안정화, Private GitHub → GitHub Actions 무인 Notion 동기화 구축 및 운영 가이드
+- [KINDLE_ANNOTATION_OUTAGE.md](KINDLE_ANNOTATION_OUTAGE.md) — FW 5.19.x KSDK 저장소 이전 원인 규명 및 회수 기록
+- [CLIPPINGS_DB_TRIAL.md](CLIPPINGS_DB_TRIAL.md) — 통합 Books DB + Clippings DB 전환 및 검증 기록
+- [DEVLOG.md](DEVLOG.md) — 초기 역공학 과정과 발견 사항
+
+---
+
+## 관련 저장소
+
+| 저장소 | 설명 |
+|---|---|
+| [jaewookahn/kindle-clipping-extractor](https://github.com/jaewookahn/kindle-clipping-extractor) | 메인 도구 · 킨들 온디바이스 데몬 스크립트 · 파서/TUI/GUI (현재 저장소) |
+| [jaewookahn/kindle-clippings-backup](https://github.com/jaewookahn/kindle-clippings-backup) *(Private)* | 킨들이 자동 푸시하는 `clippings_full.tsv` 백업 및 GitHub Actions → Notion 무인 동기화 워크플로 |
+| [jaewookahn/kindle_korean_tools](https://github.com/jaewookahn/kindle_korean_tools) | Calibre EPUB → KFX 변환 시 한글 폰트 폴백 보정 플러그인 |
+| [hy1o/kingul](https://github.com/hy1o/kingul) | 킨들 한글 자판 조합 데몬 원본 프로젝트 |
+| [astral-sh/python-build-standalone](https://github.com/astral-sh/python-build-standalone) | 킨들 온디바이스 포터블 ARMv7 Python 3.12 런타임 소스 |
