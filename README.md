@@ -31,6 +31,16 @@ Kindle 기기의 하이라이트·메모·북마크를 여러 형식에서 파�
 - 배포 및 동기화 스크립트: `tools/kindle_daemons/`, `tools/sync_full_tsv_to_notion.py`
 - KSDK 저장소 이전 조사 기록: [KINDLE_ANNOTATION_OUTAGE.md](KINDLE_ANNOTATION_OUTAGE.md)
 
+**킨들 쪽 편의 기능 (2026-12-14)** — 모두 `/mnt/us/emergency.sh`로 부팅할 때 켜진다
+- **Calibre 무선 연결 (USB 없이)**:
+  - 킨들 홈의 "Calibre 무선 연결" 문서를 열면 맥 Calibre의 기본 *Wireless device connection*에 붙는다.
+  - USB와 같게 동작한다: 전체 장서 목록, 보내기, 삭제(`.sdr` 포함). 받은 책은 `documents/calibre/`로 들어간다.
+  - Calibre 플러그인 없이 동작하고, 킨들에 수신 포트도 열지 않는다.
+  - 설계·검증·사용법: [CALIBRE_WIRELESS_PLAN.md](CALIBRE_WIRELESS_PLAN.md)
+- **텔넷 켜기**: "텔넷 켜기 (15분)" 문서를 열면 텔넷이 15분 열렸다가 자동으로 닫힌다. `;log mrpi` 입력을 대신한다.
+- **대기 화면 표지 조명**: 컬러 표지가 뜨면 평소 조명으로 1분 동안 켜 둔다.
+- 상세: [ON_DEVICE_AUTO_SYNC.md](ON_DEVICE_AUTO_SYNC.md) §5
+
 ### B. USB 연결 로컬 동기화 (구형 펌웨어 / 수동 보충)
 
 ```

@@ -18,4 +18,14 @@ if [ -f "$BASE_DIR/ksdk_sync_daemon.sh" ]; then
   nohup /bin/sh "$BASE_DIR/ksdk_sync_daemon.sh" </dev/null >/dev/null 2>&1 &
 fi
 
+# 3) 대기 화면(표지) 프런트라이트 1분 유지 데몬 (끄기: $BASE_DIR/coverlight/disabled)
+if [ -f "$BASE_DIR/cover_light_daemon.sh" ]; then
+  nohup /bin/sh "$BASE_DIR/cover_light_daemon.sh" </dev/null >/dev/null 2>&1 &
+fi
+
+# 4) 문서(telnet-15min.txt) 열기로 텔넷 15분 켜기 (끄기: $BASE_DIR/telnettrigger/disabled)
+if [ -f "$BASE_DIR/telnet_trigger_daemon.sh" ]; then
+  nohup /bin/sh "$BASE_DIR/telnet_trigger_daemon.sh" </dev/null >/dev/null 2>&1 &
+fi
+
 exit 0

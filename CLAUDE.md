@@ -110,6 +110,12 @@ Colorsoft·Scribe 두 기기 모두 하이라이트를 `.yjr` 과 `My Clippings.
 
 → 전체 조사 기록·측정값·기각된 가설은 **`KINDLE_ANNOTATION_OUTAGE.md`**  
 → **2026-12-02 무인 파이프라인 완성**: 킨들 온디바이스(포터블 ARMv7 Python 3.12 + `kfxlib` + `/var/local/cc.db`)에서 원문 포함 `clippings_full.tsv`를 추출해 Private GitHub(`jaewookahn/kindle-clippings-backup`)으로 자동 푸시하고, GitHub Actions가 Notion Clippings/Books DB에 증분 반영한다 (한글 자판 `kingul` 자동 부활 및 `/mnt/us/emergency.sh` 부팅 자동화 포함). 상세는 **`ON_DEVICE_AUTO_SYNC.md`**.
+→ **2026-12-14 추가**: `emergency.sh`가 부팅 때 띄우는 데몬이 4개가 됐다 — kingul, KSDK 업로드, **표지 조명**(`cover_light_daemon.sh`), **문서 트리거**(`telnet_trigger_daemon.sh`).
+- **문서 트리거:** 킨들 홈의 문서 "텔넷 켜기 (15분)"는 텔넷을 15분 연다. "Calibre 무선 연결"은 `tools/calibre_wireless/` 클라이언트로 맥 Calibre에 USB처럼 붙는다.
+- **텔넷은 필요할 때만 열고, 작업이 끝나면 닫는다**(사용자 결정). 닫는 법: `date +%s > /var/run/telnet_trigger.deadline`
+- **기기 작업 스크립트:** `tools/calibre_wireless/device_round.py`
+- **맥 VPN:** 켜져 있으면 킨들에는 이 맥이 Synology NAS(192.168.1.142)로 보인다.
+- 상세: `ON_DEVICE_AUTO_SYNC.md` §5, `CALIBRE_WIRELESS_PLAN.md`
 
 ---
 

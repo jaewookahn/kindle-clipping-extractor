@@ -1,6 +1,6 @@
 # 온디바이스 한글 자판 안정화 & 무인 클리핑 자동 동기화 (Kindle 5.19.6)
 
-작성일: 2026-12-02  
+작성일: 2026-12-02 · 갱신: 2026-12-14 (표지 조명·문서 트리거·Calibre 무선 연결, §5)  
 대상 기기: Kindle Colorsoft SE (FW 5.19.6, Véra 탈옥)
 
 ## 1. 전체 구조 (케이블·맥 불필요)
@@ -10,6 +10,11 @@
   ├─ /etc/upstart/kmc.conf (Véra 기본 등록) → 매 부팅(framework_ready)마다 /mnt/us/emergency.sh 실행
   ├─ /mnt/us/kingul/kingul_daemon.sh
   │    └─ keyboard.conf(Korean) 자동 복구 + kingul(0.5초 패치) 1초 자동 부활(respawn)
+  ├─ /mnt/us/kingul/cover_light_daemon.sh        (2026-12-14, §5)
+  │    └─ 대기 화면(표지) 진입 시 평소 조명 값으로 60초 켬 → 끄고 잠듦
+  ├─ /mnt/us/kingul/telnet_trigger_daemon.sh     (2026-12-14, §5)
+  │    ├─ 문서 telnet-15min 열기   → telnetd(2323) 15분 개방 후 자동 닫힘
+  │    └─ 문서 calibre-connect 열기 → /mnt/us/kingul/calibre/calibre_wireless.py (Calibre 무선 연결)
   └─ /mnt/us/kingul/ksdk_sync_daemon.sh
        ├─ lipc-wait-event (WiFi 연결 / 화면 잠금·해제 / 30분 주기)
        ├─ /mnt/us/kingul/py3_slim (포터블 ARMv7 Python 3.12.16 + kfxlib, 11MB)
@@ -40,7 +45,9 @@
 ### (2) `;log mrpi` 수동 입력 제거 (부팅 자동 기동)
 - Véra 탈옥이 설치한 `/etc/upstart/kmc.conf`가 매 부팅(`framework_ready`) 시 `/mnt/us/emergency.sh`를 `root`로 자동 실행함을 확인.
 - 읽기 전용 `/` 파티션을 전혀 수정하지 않고 `tools/kindle_daemons/emergency.sh`를 `/mnt/us/emergency.sh`에 배치해 `kingul_daemon.sh`와 `ksdk_sync_daemon.sh`를 백그라운드 자동 기동.
-- 평상시 `telnetd`(2323 포트)는 닫아 두고, 디버깅 필요 시에만 `;log mrpi`로 임시 개방.
+- 평상시 `telnetd`(2323 포트)는 닫아 둔다.
+- 필요할 때는 킨들 홈의 문서 **`telnet-15min`을 열면 15분간 개방**된다(2026-12-14~, §5).
+- `;log mrpi`도 여전히 동작한다.
 
 ### (3) 킨들 온디바이스 원문 추출 → Private GitHub → GitHub Actions → Notion
 - **포터블 런타임**: `astral-sh/python-build-standalone`의 `cpython-3.12.16-armv7-unknown-linux-gnueabihf-install_only_stripped`에서 불필요 모듈·심볼릭 링크(FAT32 호환)를 제거하고 Calibre `KFX Input`의 순수 Python `kfxlib`를 포함해 11MB 번들(`py3_slim`) 구성. 최대 glibc 요구 2.17, `libz.so.1` 비의존.
@@ -63,6 +70,11 @@
 | `tools/kindle_daemons/ksdk_sync_github.sh` | SHA-256 변경 감지 + GitHub Contents API HTTPS PUT |
 | `tools/kindle_daemons/ksdk_sync_daemon.sh` | `lipc-wait-event` 기반 백그라운드 이벤트 감시 데몬 |
 | `tools/kindle_daemons/github_sync.conf.example` | 기기 설정 예시 (`/mnt/us/kingul/github_sync.conf`, `chmod 600`) |
+| `tools/kindle_daemons/cover_light_daemon.sh` | 대기 화면(표지) 프런트라이트 1분 유지 (§5) |
+| `tools/kindle_daemons/telnet_trigger_daemon.sh` | 문서 열기 트리거: 텔넷 15분 / Calibre 연결 (§5) |
+| `tools/kindle_daemons/make_trigger_books.py` → `trigger_books/` | 트리거 문서 2종(MOBI, 컬러 표지)과 홈 썸네일 생성 (§5) |
+| `tools/kindle_daemons/telnet-15min.txt`·`calibre-connect.txt` | 트리거 문서 본문(원본). 기기에는 MOBI로 배치 |
+| `tools/calibre_wireless/` | Calibre 무선 클라이언트·테스트·기기 작업 스크립트 — `CALIBRE_WIRELESS_PLAN.md` |
 | `tools/kindle_daemons/deploy.py` | 텔넷 경유 일괄 배포 및 SHA-256 검증 스크립트 |
 | `tools/sync_full_tsv_to_notion.py` | `clippings_full.tsv` → Notion Clippings/Books DB 증분 동기화 (`skip_existing=True`) |
 
@@ -74,6 +86,79 @@
 - **GitHub Actions Secrets**: `NOTION_TOKEN`, `NOTION_CLIPPINGS_DB`, `NOTION_BOOKS_DB` 등록 완료.
 - **수동 강제 동기화**: GitHub Actions 탭에서 `Sync Kindle Clippings to Notion` → `Run workflow` (`dry_run` 선택 가능).
 - **긴급 비활성화**: USB 연결 또는 텔넷에서 `/mnt/us/emergency.sh`를 삭제하고 재부팅하면 모든 사용자 데몬이 중단됨 (루트 파티션 무수정).
+- **개별 비활성화(2026-12-14~)**:
+  - 표지 조명: `/mnt/us/kingul/coverlight/disabled`
+  - 문서 트리거(텔넷·Calibre 둘 다): `/mnt/us/kingul/telnettrigger/disabled`
+  - Calibre 클라이언트만: `/mnt/us/kingul/calibre/disabled`
+- **텔넷 운영 원칙(2026-12-14 사용자 결정)**: 필요할 때만 연다(문서 `telnet-15min`). 작업이 끝나면 닫는다(`date +%s > /var/run/telnet_trigger.deadline`).
+  - 자동 업로드·표지 조명·Calibre 연결은 텔넷과 무관하다. 재부팅으로 텔넷이 닫혀 있던 2.4일 동안에도 업로드는 계속됐다.
+- **추가 로그**:
+  - 표지 조명: `/mnt/us/kingul/coverlight/coverlight.log`
+  - 문서 트리거: `/mnt/us/kingul/telnettrigger/trigger.log`
+  - Calibre: `/mnt/us/kingul/calibre/calibre.log`
 - **로그 위치 (기기 내)**:
   - 한글 데몬: `/mnt/us/kingul/daemon.log`
   - GitHub 업로더: `/mnt/us/kingul/sync.log`
+
+---
+
+## 5. 추가 데몬 (2026-12-14)
+
+`emergency.sh`가 부팅 때 띄우는 데몬은 이제 **4개**입니다: kingul, KSDK 업로드, 표지 조명, 텔넷 트리거.
+
+### 대기 화면 표지 조명 — `cover_light_daemon.sh`
+
+- **문제:** Colorsoft는 대기 화면에 컬러 표지를 띄우지만 조명을 꺼서 잘 안 보인다.
+- **동작:**
+  - `goingToScreenSaver`가 오면 2초 뒤 조명을 평소 값으로 켜고 60초 동안 유지한다.
+  - 평소 값은 `fp9967-bl0`(흰색)과 `bl1`(노란색)이며, 화면을 켤 때마다 기억해 둔다.
+  - 60초가 지나면 끄고 평소처럼 잠든다.
+- **실측 (배터리 상태):**
+  - 18:21:17 진입 → 18:21:19 켬 → 18:22:19 끔(`readyToSuspend`) → 18:22:37 잠듦.
+  - `deferSuspend`의 효과는 확인하지 못했다. 1분과 기기 기본 시간이 겹쳤기 때문이다. 1분보다 길게 바꿀 때 재확인이 필요하다.
+- **설정:**
+  - 끄기: `/mnt/us/kingul/coverlight/disabled`
+  - 시간 변경: `/mnt/us/kingul/coverlight/hold_seconds`
+- **함정:** `lipc-wait-event`는 소스를 인자로 줘야 한다(`lipc-wait-event com.lab126.powerd ev1,ev2`). stdin으로 넘기려면 `-l`이 필요하다. 처음 배포본은 이걸 빠뜨려 이벤트를 받지 못했다.
+
+### 문서 열기 트리거 — `telnet_trigger_daemon.sh` (텔넷 15분 / Calibre 연결)
+
+- **신호:** 책을 열면 `com.lab126.appmgrd`의 `historyChange` 이벤트에 `file:///mnt/us/documents/…` 경로가 실린다(실측).
+- **동작:**
+  - 문서 `telnet-15min.*`(기기에는 `telnet-15min.mobi`, 홈 제목 "텔넷 켜기 (15분)")를 열면 `busybox telnetd -F -b <wlan0 IP>:2323 -l /bin/sh`를 띄운다.
+  - 파일 이름 앞부분으로 판정하므로 확장자는 무관하다.
+  - 15분 뒤 자동으로 닫는다. 다시 열면 15분 연장된다.
+  - 이미 2323이 열려 있으면 새로 띄우지 않는다.
+- **실측:** 18:38:10 열림. 마감 시각을 앞당기니 약 12초 뒤 닫힘.
+- **`calibre-connect.txt`를 열면** Calibre 무선 클라이언트를 실행한다.
+  - 실측: 18:43:52 실행, 18:43:54 접속, 194권 목록. 이후 텔넷을 닫아도 연결은 유지됐다.
+- **설정:**
+  - 끄기: `/mnt/us/kingul/telnettrigger/disabled` (두 트리거 모두)
+  - 텔넷 즉시 닫기: `date +%s > /var/run/telnet_trigger.deadline`
+  - 상태 파일(pid·마감)은 `/var/run`(tmpfs)에 둔다. 재부팅하면 비워져 PID 재사용 오살을 막는다.
+- **배경:**
+  - 텔넷은 인증 없는 루트 셸이라 사용자가 "필요할 때만" 쓰기로 결정했다.
+  - MAC 기준 방화벽은 맥의 유선 경로가 공유기를 경유해 실패했고, 자동 해제 장치로 복구했다.
+- **함정:** 텔넷 세션에서 `( sleep; kill ) &`로 띄운 작업은 세션이 끝날 때 SIGHUP으로 함께 죽는다. `nohup sh -c '…' &`로 띄워야 한다.
+
+### 트리거 문서 표지 — `make_trigger_books.py`
+
+- `.txt`에는 표지가 없다. 그래서 Pillow로 컬러 표지(1264×1680)를 그리고 `ebook-convert`로 **MOBI**를 만든다.
+  - 홈 제목은 "텔넷 켜기 (15분)", "Calibre 무선 연결"이다.
+  - 텔넷 표지는 사용자 요청으로 밝은 녹색 바탕이다. 어두운 바탕은 Colorsoft에서 잘 안 보였다.
+- **함정: 사이드로드 MOBI가 `EBOK`(구매 책)로 등록되어 홈에 표지가 안 뜬다.**
+  - `--personal-doc`은 변환 옵션이 아니라 USB 전송 시 태그다. 그래서 파일은 EBOK로 남는다.
+  - 킨들은 EBOK 표지를 파일 안이 아니라 썸네일 캐시에서 찾는다.
+  - 해결: Calibre USB 드라이버와 같은 방식으로 `/mnt/us/system/thumbnails/thumbnail_<cdeKey>_EBOK_portrait.jpg`를 직접 넣는다(높이 600). `cdeKey`는 `cc.db`의 `p_cdeKey`이며, MOBI EXTH의 ASIN(Calibre uuid)과 같다.
+- **표지를 바꿀 때**:
+  - `ebook-convert`로 다시 만들면 ASIN(uuid)이 새로 생겨 썸네일 이름이 어긋난다.
+  - `ebook-meta 파일.mobi --cover 새표지.jpg`로 **제자리에서 교체**하면 ASIN이 유지된다. 그다음 같은 이름의 썸네일만 덮어쓴다.
+  - 기기 현재 키: telnet `fbab550c-…`, calibre `049e1c7f-…` (`trigger_books/thumbnail_*.jpg`)
+
+### 텔넷 방화벽 시도(기각, 2026-12-14)
+
+- **시도한 것:** "열어 두되 이 맥만"을 위해 `iptables -m mac --mac-source`로 맥의 Wi-Fi·유선 MAC만 2323 허용
+- **결과:** 실패했다. VPN을 끈 뒤 맥이 유선(en9) 경로로 킨들에 접속했는데, 그 경로가 공유기(192.168.1.1)를 경유해 킨들에는 발신 MAC이 공유기 것으로 보였다.
+  - VPN을 켜면 킨들에는 Synology NAS(192.168.1.142)로 보인다.
+- **복구:** 규칙을 넣을 때 **2분 자동 해제 타이머**를 함께 걸어 둔 덕에 97초 만에 복구했다. 시험 규칙은 모두 삭제했다(INPUT 체인 비어 있음).
+- **결론:** 방화벽 대신 "필요할 때만 열기"(문서 트리거 + 15분 제한)로 정했다.
