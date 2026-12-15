@@ -163,6 +163,20 @@ mkdir -p "$OUT" 2>/dev/null
   fi
 } >> "$LOG" 2>&1
 
+# ── Kingul (한글 자판 조합 데몬) ────────────────────────────────────────
+# (2026-12-14 저장소 반영) 기기 배치본에만 있던 블록. 상시 감시는 kingul_daemon.sh 가 하고,
+# 여기서는 ;log mrpi 때 꺼져 있으면 한 번 더 켠다.
+if [ -x /mnt/us/kingul/bin/kingul ]; then
+  if ! pidof kingul >/dev/null 2>&1; then
+    DISPLAY=:0.0 nohup /mnt/us/kingul/bin/kingul >/dev/null 2>&1 &
+    echo "kingul 시작: pid $!" >> "$LOG"
+  else
+    echo "kingul 이미 실행 중: pid $(pidof kingul)" >> "$LOG"
+  fi
+fi
+
 ls -la "$OUT" >> "$LOG" 2>&1
-echo done > /mnt/us/documents/ksdk_export_done.txt
+# (2026-12-14) 예전엔 여기서 /mnt/us/documents/ksdk_export_done.txt 를 만들어 MTP 로 완료를 확인했지만,
+# documents/ 의 .txt 라 킨들 홈에 문서로 떠서 제거했다. 완료 여부는 $LOG 끝줄로 확인한다.
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] done" >> "$LOG"
 exit 0

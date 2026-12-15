@@ -43,7 +43,7 @@ mkdir -p "$OUT" 2>/dev/null
 
 if [ ! -f "$DB" ]; then
   echo "ERROR: DB 없음" >> "$LOG"
-  echo fail > /mnt/us/documents/ksdk_export_done.txt
+  echo "RESULT: fail" >> "$LOG"  # (2026-12-14) documents/*.txt 마커 제거 — 킨들 홈에 뜸
   exit 1
 fi
 
@@ -146,5 +146,5 @@ if [ "$pushed" -eq 0 ]; then
 fi
 
 ls -la "$OUT" >> "$LOG" 2>&1
-echo done > /mnt/us/documents/ksdk_export_done.txt
+echo "RESULT: done" >> "$LOG"  # (2026-12-14) documents/*.txt 마커 제거 — 킨들 홈에 뜸
 exit 0

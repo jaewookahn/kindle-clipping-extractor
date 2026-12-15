@@ -162,3 +162,11 @@
   - VPN을 켜면 킨들에는 Synology NAS(192.168.1.142)로 보인다.
 - **복구:** 규칙을 넣을 때 **2분 자동 해제 타이머**를 함께 걸어 둔 덕에 97초 만에 복구했다. 시험 규칙은 모두 삭제했다(INPUT 체인 비어 있음).
 - **결론:** 방화벽 대신 "필요할 때만 열기"(문서 트리거 + 15분 제한)로 정했다.
+
+### `;log mrpi`가 홈에 `ksdk_export_done` 문서를 만들던 문제 (2026-12-14 해결)
+
+- **원인:** `;log mrpi` 처리 스크립트(`/mnt/us/extensions/MRInstaller/bin/mrinstaller.sh` = `tools/mrinstaller_wifi_server.sh`)가 끝에서 `/mnt/us/documents/ksdk_export_done.txt`를 만들었다.
+  - MTP 시절에 완료 신호로 쓰던 파일인데, 지금은 읽는 도구가 없다.
+  - `documents/` 안의 `.txt`라 킨들 홈에 문서로 떴다.
+- **조치:** 그 줄을 지우고 완료 기록은 `ksdk_export/probe_extract.log`(`.log`는 홈에 안 뜸)에 남긴다. 같은 마커를 만들던 대안 스크립트 `tools/ksdk_push.sh`도 같이 고쳤다.
+- **기기 배치본과 저장소의 차이:** 기기 배치본에만 있던 "kingul이 꺼져 있으면 켜기" 블록을 저장소에 합쳤다. 교체 전에 해시를 비교했고(기기 `53bbfc66…` ≠ 저장소 `cb9a1dd8…`), 차이를 확인한 뒤 진행했다. 현재 기기와 저장소는 주석을 빼면 동일하다.
