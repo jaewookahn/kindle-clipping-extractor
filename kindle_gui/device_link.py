@@ -16,6 +16,8 @@ from kindle.device_shell import DEFAULT_IP, DEFAULT_PORT, DeviceShell, telnet_op
 
 CACHE_DIR = Path.home() / ".cache" / "kindle_mgr"
 SNAPSHOT_CACHE = CACHE_DIR / "snapshot.json"
+COVER_DIR = CACHE_DIR / "covers"            # <cde_key>.jpg — the Kindle's own home-screen thumbnails
+THUMB_DIR = "/mnt/us/system/thumbnails"
 BACKUP_DIR = Path.home() / "kindle_annotation_backup" / "collections"
 
 
@@ -43,12 +45,76 @@ def wait_for_telnet(cancel: threading.Event, timeout: float = 600, ip: str = DEF
     return False
 
 
+def cover_path(cde_key: str) -> Path | None:
+    p = COVER_DIR / f"{_safe(cde_key)}.jpg"
+    return p if p.exists() else None
+
+
+def _safe(key: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in key)
+
+
+def fetch_missing_covers(sh: DeviceShell, books: list[dict]) -> int:
+    """Copy the Kindle's thumbnails for books we have no cover for (one tar over the shell)."""
+    import io
+    import tarfile
+    import tempfile
+    want = {b["cde_key"] for b in books if b.get("cde_key") and not cover_path(b["cde_key"])}
+    if not want:
+        return 0
+    names = {}
+    for name in sh.output(f"ls {THUMB_DIR}").split():
+        if name.startswith("thumbnail_") and name.endswith("_portrait.jpg"):
+            parts = name[len("thumbnail_"):-len("_portrait.jpg")].rsplit("_", 1)   # key, cdeType
+            if len(parts) == 2 and parts[0] in want:
+                names[name] = parts[0]
+    if not names:
+        return 0
+    with tempfile.NamedTemporaryFile("w", suffix=".list", delete=False, encoding="utf-8") as fh:
+        fh.write("\n".join(names) + "\n")
+        local = Path(fh.name)
+    try:
+        sh.upload(local, "/tmp/_covers.list", "644")
+    finally:
+        local.unlink(missing_ok=True)
+    sh.output(f"tar -C {THUMB_DIR} -cf /tmp/_covers.tar -T /tmp/_covers.list", timeout=120)
+    data = sh.read_bytes("/tmp/_covers.tar", timeout=600)
+    sh.output("rm -f /tmp/_covers.tar /tmp/_covers.list")
+    COVER_DIR.mkdir(parents=True, exist_ok=True)
+    n = 0
+    with tarfile.open(fileobj=io.BytesIO(data)) as tf:
+        for m in tf.getmembers():
+            key = names.get(Path(m.name).name)
+            f = tf.extractfile(m) if key and m.isfile() else None
+            if f:
+                (COVER_DIR / f"{_safe(key)}.jpg").write_bytes(f.read())
+                n += 1
+    return n
+
+
 def read_snapshot(close_after: bool, ip: str = DEFAULT_IP) -> dict:
     with DeviceShell(ip) as sh:
         snap = Catalog(sh).snapshot()
+        try:
+            snap["covers_fetched"] = fetch_missing_covers(sh, snap["books"])
+        except Exception as e:  # covers are a nicety — never fail the refresh for them
+            snap["covers_error"] = str(e)
         if close_after:
             sh.close_telnet_after()
     return _store(snap)
+
+
+def online_cover(book: dict) -> str | None:
+    """Fallback for books without a Kindle thumbnail: search online (kindle/covers.py) and cache by key."""
+    import shutil
+    from kindle.covers import load_book_cover
+    path, _caption = load_book_cover({"title": book["title"], "author": ", ".join(book.get("authors", []))})
+    if not path:
+        return None
+    COVER_DIR.mkdir(parents=True, exist_ok=True)
+    dest = COVER_DIR / f"{_safe(book['cde_key'])}.jpg"
+    shutil.copyfile(path, dest)
+    return str(dest)
 
 
 def apply_plan(current_wc: dict, desired_wc: dict, close_after: bool, ip: str = DEFAULT_IP) -> dict:

@@ -12,9 +12,10 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QSize, Qt, QTimer
+from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QFileDialog, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QSizePolicy, QSplitter,
     QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
@@ -49,6 +50,7 @@ class ManagerWindow(QMainWindow):
         self.cancel = threading.Event()
         self.busy = False
         self._legacy = None
+        self._icons: dict = {}
 
         self._build_menu()
         self._build_ui()
@@ -122,7 +124,22 @@ class ManagerWindow(QMainWindow):
         self.lib_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.lib_table.setSortingEnabled(True)
         self.lib_table.cellDoubleClicked.connect(self._library_open_clips)
-        v.addWidget(self.lib_table)
+        self.lib_table.setIconSize(QSize(*self.ICON))
+        self.lib_table.verticalHeader().setDefaultSectionSize(self.ICON[1] + 6)
+        self.lib_table.itemSelectionChanged.connect(self._show_book_detail)
+        detail = QWidget()
+        dv = QVBoxLayout(detail)
+        self.det_cover = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
+        self.det_cover.setMinimumSize(240, 330)
+        self.det_info = QLabel(wordWrap=True, alignment=Qt.AlignmentFlag.AlignTop)
+        self.det_info.setTextFormat(Qt.TextFormat.RichText)
+        dv.addWidget(self.det_cover)
+        dv.addWidget(self.det_info, 1)
+        split = QSplitter()
+        split.addWidget(self.lib_table)
+        split.addWidget(detail)
+        split.setSizes([880, 300])
+        v.addWidget(split, 1)
         return w
 
     def _build_collections(self) -> QWidget:
@@ -139,12 +156,25 @@ class ManagerWindow(QMainWindow):
         self.mx_search.textChanged.connect(self._fill_matrix)
         self.mx_only = QCheckBox("컬렉션에 든 책만")
         self.mx_only.toggled.connect(self._fill_matrix)
+        self.mx_sort = QComboBox()
+        self.mx_sort.addItems(list(self.MX_SORTS))
+        self.mx_sort.currentTextChanged.connect(lambda _t: self._set_mx_sort(None))
+        self.mx_rev = QCheckBox("역순")
+        self.mx_rev.toggled.connect(self._fill_matrix)
+        self.mx_by_col = None  # collection uuid when sorted by a collection column (header click)
         mtop.addWidget(self.mx_search, 1)
         mtop.addWidget(self.mx_only)
+        mtop.addWidget(QLabel("정렬"))
+        mtop.addWidget(self.mx_sort)
+        mtop.addWidget(self.mx_rev)
         mtop.addWidget(QPushButton("새 컬렉션", clicked=self._new_collection))
         mv.addLayout(mtop)
         self.mx = QTableWidget()
         self.mx.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.mx.setIconSize(QSize(*self.ICON))
+        self.mx.verticalHeader().setDefaultSectionSize(self.ICON[1] + 6)
+        self.mx.horizontalHeader().setSectionsClickable(True)
+        self.mx.horizontalHeader().sectionClicked.connect(self._mx_header_clicked)
         self.mx.itemChanged.connect(self._matrix_toggled)
         mv.addWidget(self.mx)
         sub.addTab(mw, "표 보기")
@@ -228,11 +258,14 @@ class ManagerWindow(QMainWindow):
 
     def _set_snapshot(self, snap: dict, cached: bool = False) -> None:
         self.snapshot = snap
+        self._icons = {}
         self.current_wc = cp.working_copy(snap)
         self.work_wc = cp.working_copy(snap)
         src = "캐시" if cached else "킨들"
         n = len([b for b in snap.get("books", []) if not b.get("is_dictionary")])
-        self.status_snap.setText(f"서재 {n}권 · 컬렉션 {len(self.current_wc)}개 · {snap.get('taken_at', '')} ({src})")
+        covers = sum(1 for b in snap.get("books", []) if dl.cover_path(b.get("cde_key", "")))
+        self.status_snap.setText(f"서재 {n}권 · 컬렉션 {len(self.current_wc)}개 · 표지 {covers} · "
+                                 f"{snap.get('taken_at', '')} ({src})")
         self._refresh_all_views()
 
     def _refresh_all_views(self) -> None:
@@ -248,6 +281,62 @@ class ManagerWindow(QMainWindow):
             for m in c["members"]:
                 out.setdefault(m, []).append(c["title"])
         return out
+
+    # ------------------------------------------------------------------ covers
+    ICON = (30, 42)
+
+    def _icon(self, key: str):
+        if key in self._icons:
+            return self._icons[key]
+        p = dl.cover_path(key) if key else None
+        icon = None
+        if p:
+            pm = QPixmap(str(p))
+            if not pm.isNull():
+                icon = QIcon(pm.scaled(QSize(*self.ICON), Qt.AspectRatioMode.KeepAspectRatio,
+                                       Qt.TransformationMode.SmoothTransformation))
+        self._icons[key] = icon
+        return icon
+
+    def _show_book_detail(self) -> None:
+        rows = self.lib_table.selectionModel().selectedRows() if self.lib_table.selectionModel() else []
+        if not rows:
+            return
+        it = self.lib_table.item(rows[0].row(), 0)
+        uuid = it.data(Qt.ItemDataRole.UserRole + 1)
+        b = next((x for x in self.snapshot.get("books", []) if x["uuid"] == uuid), None)
+        if not b:
+            return
+        self._set_detail_cover(b)
+        cols = ", ".join(sorted(self._member_cols().get(b["uuid"], []))) or "—"
+        n = sum(1 for c in self.clips.get(b["cde_key"], {}).get("clips", []) if c.get("type") != "BOOKMARK")
+        self.det_info.setText(
+            f"<h3>{html.escape(b['title'])}</h3><p>{html.escape(', '.join(b['authors']) or '저자 정보 없음')}</p>"
+            f"<p><b>컬렉션</b>: {html.escape(cols)}<br><b>클리핑</b>: {n}건 (더블클릭하면 클리핑 탭)<br>"
+            f"<b>형식</b>: {html.escape(Path(b['location']).suffix.lstrip('.'))} · {html.escape(b['cde_type'])} · "
+            f"{_fmt_size(b['size'])}<br><b>마지막 열람</b>: {_fmt_ts(b['last_access']) or '—'}<br>"
+            f"<span style='color:#888'>{html.escape(b['location'])}</span></p>")
+
+    def _set_detail_cover(self, b: dict) -> None:
+        p = dl.cover_path(b["cde_key"])
+        if p:
+            pm = QPixmap(str(p))
+            self.det_cover.setPixmap(pm.scaled(QSize(240, 330), Qt.AspectRatioMode.KeepAspectRatio,
+                                               Qt.TransformationMode.SmoothTransformation))
+            return
+        self.det_cover.setText("표지 없음\n(온라인에서 찾는 중…)")
+        want = b["uuid"]
+
+        def done(path):
+            sel = self.lib_table.selectionModel().selectedRows()
+            if not sel or self.lib_table.item(sel[0].row(), 0).data(Qt.ItemDataRole.UserRole + 1) != want:
+                return
+            if path:
+                self._icons.pop(b["cde_key"], None)
+                self._set_detail_cover(b)
+            else:
+                self.det_cover.setText("표지 없음")
+        run_in_background(dl.online_cover, b, on_done=done, on_error=lambda _e: self.det_cover.setText("표지 없음"))
 
     # ------------------------------------------------------------------ library tab
     def _fill_library(self) -> None:
@@ -272,6 +361,10 @@ class ManagerWindow(QMainWindow):
                 SortItem(_fmt_ts(b["last_access"]), b["last_access"]), SortItem(_fmt_size(b["size"]), b["size"]),
             ]
             vals[0].setData(Qt.ItemDataRole.UserRole, b["cde_key"])
+            vals[0].setData(Qt.ItemDataRole.UserRole + 1, b["uuid"])
+            icon = self._icon(b["cde_key"])
+            if icon:
+                vals[0].setIcon(icon)
             for j, it in enumerate(vals):
                 t.setItem(i, j, it)
         t.setSortingEnabled(True)
@@ -353,19 +446,22 @@ class ManagerWindow(QMainWindow):
             books = [b for b in books if b["uuid"] in members]
         if q:
             books = [b for b in books if q in f"{b['title']} {' '.join(b['authors'])}".lower()]
-        books.sort(key=lambda b: b["title"])
+        books = self._sort_matrix_books(books)
         t = self.mx
         t.blockSignals(True)
         t.clear()
         t.setRowCount(len(books))
-        t.setColumnCount(1 + len(order))
-        t.setHorizontalHeaderLabels(["책"] + [self.work_wc[u]["title"] + (" *" if self._changed(u) else "")
-                                              for u in order])
+        t.setColumnCount(self.MX_FIXED + len(order))
+        t.setHorizontalHeaderLabels(["책", "저자"] + [self._mx_col_label(u) for u in order])
         for i, b in enumerate(books):
             it = QTableWidgetItem(b["title"])
             it.setData(Qt.ItemDataRole.UserRole, b["uuid"])
+            icon = self._icon(b["cde_key"])
+            if icon:
+                it.setIcon(icon)
             t.setItem(i, 0, it)
-            for j, u in enumerate(order, start=1):
+            t.setItem(i, 1, QTableWidgetItem(", ".join(b["authors"])))
+            for j, u in enumerate(order, start=self.MX_FIXED):
                 c = QTableWidgetItem()
                 c.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
                 c.setCheckState(Qt.CheckState.Checked if b["uuid"] in self.work_wc[u]["members"]
@@ -373,10 +469,53 @@ class ManagerWindow(QMainWindow):
                 c.setData(Qt.ItemDataRole.UserRole, u)
                 t.setItem(i, j, c)
         t.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        t.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        t.setColumnWidth(1, 150)
         t.blockSignals(False)
 
+    MX_FIXED = 2  # 책, 저자 — collection columns start here
+    MX_SORTS = {
+        "제목": lambda b, wc: (b["title"].lower(),),
+        "저자": lambda b, wc: ((b["authors"][0].lower() if b["authors"] else "\uffff"), b["title"].lower()),
+        "최근 열람": lambda b, wc: (-b.get("last_access", 0), b["title"].lower()),
+        "컬렉션 수": lambda b, wc: (-sum(b["uuid"] in c["members"] for c in wc.values()), b["title"].lower()),
+    }
+
+    def _sort_matrix_books(self, books: list[dict]) -> list[dict]:
+        if self.mx_by_col and self.mx_by_col in self.work_wc:
+            members = self.work_wc[self.mx_by_col]["members"]
+            key = lambda b: (b["uuid"] not in members, b["title"].lower())   # checked first
+        else:
+            fn = self.MX_SORTS.get(self.mx_sort.currentText(), self.MX_SORTS["제목"])
+            key = lambda b: fn(b, self.work_wc)
+        return sorted(books, key=key, reverse=self.mx_rev.isChecked())
+
+    def _mx_col_label(self, u: str) -> str:
+        mark = " ▲" if self.mx_by_col == u else ""
+        return self.work_wc[u]["title"] + (" *" if self._changed(u) else "") + mark
+
+    def _set_mx_sort(self, col_uuid) -> None:
+        self.mx_by_col = col_uuid
+        self._fill_matrix()
+
+    def _mx_header_clicked(self, section: int) -> None:
+        order = self._col_order()
+        if section >= self.MX_FIXED:
+            u = order[section - self.MX_FIXED]
+            if self.mx_by_col == u:
+                self.mx_rev.setChecked(not self.mx_rev.isChecked())   # second click flips
+            self._set_mx_sort(u)
+            return
+        name = "제목" if section == 0 else "저자"
+        if self.mx_by_col is None and self.mx_sort.currentText() == name:
+            self.mx_rev.setChecked(not self.mx_rev.isChecked())
+        else:
+            self.mx_by_col = None
+            self.mx_sort.setCurrentText(name)   # triggers refill via _set_mx_sort(None)
+            self._fill_matrix()
+
     def _matrix_toggled(self, item: QTableWidgetItem) -> None:
-        if item.column() == 0:
+        if item.column() < self.MX_FIXED:
             return
         u = item.data(Qt.ItemDataRole.UserRole)
         book = self.mx.item(item.row(), 0).data(Qt.ItemDataRole.UserRole)
@@ -389,7 +528,7 @@ class ManagerWindow(QMainWindow):
         self._update_pending()
         hdr = self.mx.horizontalHeaderItem(item.column())
         if hdr:
-            hdr.setText(self.work_wc[u]["title"] + (" *" if self._changed(u) else ""))
+            hdr.setText(self._mx_col_label(u))
 
     # ------------------------------------------------------------------ collections: per collection
     def _fill_pc_list(self, keep: bool = False) -> None:

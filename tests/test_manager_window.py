@@ -63,7 +63,7 @@ def test_library_hides_dictionaries_and_shows_collections(win):
 def test_matrix_toggle_creates_pending_update(win):
     # row for "나 책", Reading column
     row = next(r for r in range(win.mx.rowCount()) if win.mx.item(r, 0).text() == "나 책")
-    win.mx.item(row, 1).setCheckState(Qt.CheckState.Checked)
+    win.mx.item(row, win.MX_FIXED).setCheckState(Qt.CheckState.Checked)
     assert win.work_wc["C1"]["members"] == ["b1", "cloud1", "b2"]
     assert win.btn_apply.text() == "킨들에 적용 (1)"
 
@@ -90,3 +90,36 @@ def test_new_collection_and_add_via_candidates(win, monkeypatch):
     assert win.btn_apply.text() == "킨들에 적용 (1)"
     win._revert()
     assert not any(k.startswith("new:") for k in win.work_wc)
+
+
+def test_matrix_sorting(win):
+    titles = lambda: [win.mx.item(r, 0).text() for r in range(win.mx.rowCount())]
+    assert titles() == ["가 책", "나 책"]                    # default: title
+    win.mx_rev.setChecked(True)
+    assert titles() == ["나 책", "가 책"]
+    win.mx_rev.setChecked(False)
+    win.mx_sort.setCurrentText("최근 열람")
+    assert titles() == ["가 책", "나 책"]                    # 가 책 opened, 나 책 never
+    win._mx_header_clicked(win.MX_FIXED)                     # Reading column: members first
+    assert titles()[0] == "가 책" and "▲" in win.mx.horizontalHeaderItem(win.MX_FIXED).text()
+    win._mx_header_clicked(1)                                # 저자 column
+    assert win.mx_by_col is None and win.mx_sort.currentText() == "저자"
+    assert win.mx.item(0, 1).text() == "저자1"
+
+
+def test_cover_icon_and_detail_from_cache(win, tmp_path, monkeypatch):
+    from PyQt6.QtGui import QColor, QImage
+    from kindle_gui import device_link as dl
+    covers = tmp_path / "covers"
+    covers.mkdir()
+    img = QImage(60, 84, QImage.Format.Format_RGB32)
+    img.fill(QColor("darkgreen"))
+    img.save(str(covers / "K1.jpg"))
+    monkeypatch.setattr(dl, "COVER_DIR", covers)
+    win._set_snapshot(dict(SNAP))
+    row = next(r for r in range(win.lib_table.rowCount()) if win.lib_table.item(r, 0).text() == "가 책")
+    assert not win.lib_table.item(row, 0).icon().isNull()          # cached Kindle thumbnail shown
+    win.lib_table.selectRow(row)
+    assert win.det_cover.pixmap() is not None and not win.det_cover.pixmap().isNull()
+    assert "Reading" in win.det_info.text()
+    assert "표지 1" in win.status_snap.text()
