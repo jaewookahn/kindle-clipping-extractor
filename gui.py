@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""gui.py — Kindle 클리핑 동기화 맥 GUI 앱 (PyQt6).
+"""gui.py — Kindle 관리 맥 앱 (PyQt6). 2026-12-14부터 기본 창은 「Kindle 관리」(서재·컬렉션·클리핑·상태).
+
+옛 USB 클리핑 도구는 메뉴 「레거시」 또는 `python gui.py --legacy` 로 연다.
 
 tui.py(Textual)의 GUI 대응. 백엔드(kindle/ 패키지)는 완전히 공유하고,
 동기화 실행은 sync_kfx.py 를 subprocess 로 그대로 부른다.
@@ -18,11 +20,11 @@ load_dotenv()
 
 from PyQt6.QtWidgets import QApplication
 
-from kindle_gui.main_window import MainWindow
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Kindle 클리핑 동기화 GUI")
+    parser = argparse.ArgumentParser(description="Kindle 관리 GUI")
+    parser.add_argument("--legacy", action="store_true", help="옛 USB 클리핑 도구로 시작")
     parser.add_argument("--kindle", default=None, metavar="PATH",
                         help="킨들 마운트 경로 (생략 시 자동 감지)")
     args = parser.parse_args()
@@ -33,8 +35,13 @@ def main() -> None:
         sys.exit(1)
 
     app = QApplication(sys.argv)
-    app.setApplicationName("Kindle Clipping Extractor")
-    window = MainWindow(kindle_root=root)
+    app.setApplicationName("Kindle 관리")
+    if args.legacy or root is not None:
+        from kindle_gui.main_window import MainWindow
+        window = MainWindow(kindle_root=root)
+    else:
+        from kindle_gui.manager_window import ManagerWindow
+        window = ManagerWindow()
     window.show()
     sys.exit(app.exec())
 

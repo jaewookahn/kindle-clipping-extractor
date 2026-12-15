@@ -23,6 +23,10 @@ kindle/
 ├── fileprovider.py    — MacDroid File Provider 낡은 캐시 우회 (materialize)
 ├── ksdk.py            — KSDKAnnotations DB 파서 (5.19.x 새 저장소, §16) — PRE-KL char offset
 ├── wifi.py            — WifiReceiver — 기기가 curl 로 DB 를 푸시하면 받는 일회용 LAN 수신기
+├── device_shell.py    — 킨들 텔넷 루트 셸(2323, 문서 트리거로만 열림) — 분리 마커 출력 파싱·업로드 (2026-12-14)
+├── ccat.py            — 킨들 카탈로그(127.0.0.1:9101, AuthToken=/tmp/session_token, 기기 안 curl): 스냅샷·컬렉션 변경
+├── collection_plan.py — 컬렉션 작업본→계획→명령(순수 로직). 삭제는 비우기→종류 지정 삭제만 동작
+├── clippings_source.py — GitHub clippings_full.tsv 읽기 전용 보기(정본은 Notion)
 ├── cli.py             — parse_clippings.py 의 실제 구현 (argparse + 파싱 흐름)
 ├── __main__.py        — `python -m kindle` 진입점 → cli.main()
 └── parsers/
@@ -33,6 +37,8 @@ kindle/
     └── mbp.py          — MBP 어노테이션 파서
 
 kindle_gui/                  — 맥 GUI 앱(PyQt6). kindle/ 를 그대로 in-process import.
+├── manager_window.py  — 기본 창 「Kindle 관리」(서재·컬렉션·클리핑·상태, 2026-12-14). 옛 USB 앱은 레거시 메뉴
+├── device_link.py     — 텔넷 대기·스냅샷·컬렉션 적용(백업·대조·책 항목 안전망)·데몬 상태
 ├── main_window.py     — MainWindow (책 목록·필터·정렬·상태바) — tui.py KindleTUI 대응
 ├── clipping_dialog.py — ClippingDialog (미리보기·검색·표지·정렬) — ClippingPreview 대응
 ├── sync_dialog.py     — SyncDialog — sync_kfx.py 를 QProcess 로 실행 (subprocess, TUI 와 동일)

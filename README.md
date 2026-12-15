@@ -176,28 +176,29 @@ KFX 메타데이터 추출은 kfxlib 호출이 권당 수백 ms 들기 때문에
 
 ---
 
-## 맥 GUI 앱 (`gui.py`)
-
-TUI 와 같은 백엔드(`kindle/` 패키지)를 그대로 쓰는 PyQt6 데스크톱 앱. 터미널 없이
-독립된 창에서 쓰고 싶을 때 사용한다.
+## 맥 앱 「Kindle 관리」 (`gui.py`, 2026-12-14 개편)
 
 ```bash
-pip install PyQt6           # requirements.txt 에 포함, 별도 설치도 가능
-python gui.py                                       # 자동 감지
-python gui.py --kindle "/path/Internal Storage"     # 경로 직접 지정
+python gui.py              # Kindle 관리 (기본)
+python gui.py --legacy     # 옛 USB 클리핑 도구
+python tools/make_app.py   # dist/Kindle Clippings.app (저장소의 gui.py 를 실행하는 런처)
 ```
 
-기능은 TUI 와 동일하다 — 책 목록(필터·정렬), 클리핑 미리보기(검색·표지·정렬),
-동기화 실행(dry-run/파일저장/Notion 업로드/reset 옵션 + 실시간 로그).
-정렬은 컬럼 헤더 클릭으로 하는 표준 GUI 방식이고, 표지는 실제 이미지로 그려진다 —
-TUI 가 터미널 그래픽 프로토콜(Kitty/Sixel/Halfcell)을 감지해 우회하던 코드는
-GUI 에는 필요 없다.
+| 탭 | 내용 |
+|---|---|
+| 서재 | 킨들 책 전체(제목·저자·형식·소속 컬렉션·클리핑 수·마지막 열람), 검색 |
+| 컬렉션 | **체크 표**(책 × 컬렉션)와 **컬렉션별 보기**(넣기·빼기·새로 만들기·이름 바꾸기·삭제) → 「킨들에 적용」 |
+| 클리핑 (킨들 TSV 보기) | GitHub `clippings_full.tsv`의 책별 하이라이트·메모. 읽기 전용이며 정본은 Notion Clippings DB |
+| 상태 | 킨들→GitHub 마지막 업로드, Actions 결과, 킨들 데몬·배터리·로그 |
 
-동기화 실행은 TUI 와 마찬가지로 `sync_kfx.py` 를 subprocess(`QProcess`)로 그대로
-호출한다 — 동기화 로직 자체는 한 곳(`sync_kfx.py`)에만 있고 TUI·GUI 는 껍데기다.
-
-**의존성**: PyQt6 는 GPL. 개인용으로 쓰는 동안은 문제없지만, 이 앱을 배포할
-계획이 생기면 라이선스를 다시 확인할 것.
+- **킨들 연결**: 새로고침이나 적용을 누르면 "킨들에서 「텔넷 켜기 (15분)」를 여세요"라는 안내가 뜨고, 열리면 자동으로 이어집니다. 작업이 끝나면 텔넷을 닫습니다.
+- **컬렉션 적용**은 킨들 내부 카탈로그 API를 씁니다(킨들 화면에서 바꿀 때와 같은 경로).
+  - 적용 전: 바뀌는 내용을 확인 창으로 보여 줍니다. 킨들 쪽에서 그사이 바뀌었으면 중단합니다.
+  - 적용할 때: `~/kindle_annotation_backup/collections/`에 백업합니다.
+  - 적용 후: 다시 읽어 대조합니다.
+  - 되돌리기는 「도구 → 백업에서 컬렉션 되돌리기」.
+- 설계·검증: [GUI_UPDATE_PLAN.md](GUI_UPDATE_PLAN.md), [KINDLE_COLLECTIONS_NOTES.md](KINDLE_COLLECTIONS_NOTES.md)
+- **옛 USB 도구**(책 목록·클리핑 미리보기·`sync_kfx.py` 동기화)는 메뉴 「레거시」에 그대로 있습니다. PyQt6는 GPL이므로 배포 계획이 생기면 라이선스를 확인하세요.
 
 ---
 

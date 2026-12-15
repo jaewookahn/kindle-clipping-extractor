@@ -11,74 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 DAEMONS = ROOT / "tools" / "kindle_daemons"
 
 
-class KindleTelnet:
-    def __init__(self, ip: str, port: int = 2323):
-        self.s = socket.create_connection((ip, port), timeout=10)
-        self.s.settimeout(1.5)
-        time.sleep(0.4)
-        self._drain()
-
-    def _drain(self) -> str:
-        out = b""
-        while True:
-            try:
-                chunk = self.s.recv(4096)
-                if not chunk:
-                    break
-                out += chunk
-            except socket.timeout:
-                break
-        return out.decode("utf-8", errors="replace")
-
-    def run(self, cmd: str, timeout: float = 15.0) -> str:
-        ts = str(int(time.time() * 1000))
-        marker = f"DONE_{ts}"
-        self.s.sendall(
-            f"{cmd}; printf '\\n%s%s:%s\\n' 'DONE_' '{ts}' \"$?\"\n".encode("utf-8")
-        )
-        buf = b""
-        deadline = time.time() + timeout
-        self.s.settimeout(0.5)
-        needle = f"\n{marker}:".encode()
-        while time.time() < deadline:
-            try:
-                chunk = self.s.recv(4096)
-                if not chunk:
-                    break
-                buf += chunk
-                if needle in buf:
-                    time.sleep(0.05)
-                    break
-            except socket.timeout:
-                continue
-        return buf.decode("utf-8", errors="replace")
-
-    def upload(self, local_path: Path, remote_path: str, mode: str = "755"):
-        raw = local_path.read_bytes()
-        expected_sha = hashlib.sha256(raw).hexdigest()
-        b64 = base64.b64encode(raw).decode("ascii")
-        tmp_b64 = "/tmp/_upload.b64"
-        self.run(f"rm -f {tmp_b64} '{remote_path}.tmp'", timeout=5)
-        chunk_size = 600
-        for i in range(0, len(b64), chunk_size):
-            part = b64[i : i + chunk_size]
-            self.run(f"printf '%s' '{part}' >> {tmp_b64}", timeout=5)
-        res = self.run(
-            f"base64 -d {tmp_b64} > '{remote_path}.tmp' && "
-            f"mv '{remote_path}.tmp' '{remote_path}' && "
-            f"chmod {mode} '{remote_path}' && "
-            f"rm -f {tmp_b64} && "
-            f"sha256sum '{remote_path}'",
-            timeout=15,
-        )
-        if expected_sha not in res:
-            raise RuntimeError(
-                f"SHA mismatch for {remote_path}: expected={expected_sha}\ngot={res}"
-            )
-        print(f"OK {remote_path} ({len(raw)} B, sha256={expected_sha[:12]})")
-
-    def close(self):
-        self.s.close()
+import sys as _sys
+_sys.path.insert(0, str(ROOT))
+from kindle.device_shell import DeviceShell as KindleTelnet  # noqa: E402  (shared implementation, 2026-12-14)
 
 
 def main():
