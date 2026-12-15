@@ -1,0 +1,20 @@
+# /mnt/us/kingul/calibre/calibre_wireless.conf   (기기에서 chmod 600)
+# 이 예시 파일에 실제 비밀번호를 적어 커밋하지 마십시오.
+
+# Calibre "연결/공유 → 무선 기기 연결 시작" 대화상자의 비밀번호와 같게 (필수)
+password=CHANGE_ME
+
+# 고정하면 이 주소의 Calibre에만 접속합니다 (같은 LAN의 다른 Calibre 차단에 권장)
+#host=192.168.0.10
+# host와 port를 둘 다 적으면 UDP 탐색을 건너뜁니다
+#port=9090
+
+inbox=/mnt/us/documents/calibre
+state_dir=/mnt/us/kingul/calibre
+# KFX가 맨 앞: 무인 클리핑 파이프라인(kfxlib)이 KFX 본문을 읽기 때문
+extensions=kfx,azw3,mobi,pdf,txt
+device_name=Kindle Colorsoft
+idle_timeout=180
+
+# 책을 받거나 지운 뒤 실행할 라이브러리 재스캔 명령 (실기기 검증 후 채움)
+#rescan_cmd=
