@@ -1237,3 +1237,18 @@ sha1 바이트 단위 일치 확인(`0064ba87...`) → 온디맨드 증분 다�
 (실측) "얼마나 오래"는 수 시간 단위로 관찰된 적이 없으며(미관찰), 재부팅 후엔
 되살아날 경로가 없다(추론) — 트리거 제거 목표를 달성하려면 19.4 의 1번 관찰과
 19.5 의 영속화 검증이 순서대로 필요하다.**
+
+## 19. Scribe 회수 완료 — 탈옥 없이 MTP 로 (2026-12-30)
+
+- **기기**: Kindle Scribe 1세대(USB PID 0x9981 아님, `idProduct` 39297), FW 5.19.6
+- **발견**: Scribe 는 MTP 로 `Internal Storage/system/` 을 노출한다. Colorsoft 의 tizen-mtp 는 `documents/` 만 노출했다(§18).
+  그래서 `system/ksdk/.annotations/<계정>/ksdk_annotation_v1.db` 를 **탈옥 없이** 받을 수 있었다.
+- **방법**: `tools/mtp_full_backup.py`(신규, 읽기 전용, 전체 경로 재귀 + sha256 매니페스트) → 5,547개 파일 5.49 GB, 실패 0
+  - USB 점유 함정 두 가지: ① Calibre 가 킨들을 자동 연결해 독점(`ioreg … UsbExclusiveOwner = calibre`) → Calibre 종료
+    (Eject 는 킨들 쪽 USB 를 끊으므로 케이블 재연결 필요) ② macOS `ptpcamerad`/`icdd` 가 MTP 기기를 잡음 → 여는 몇 초간 반복 kill
+- **회수본**: `ksdk_annotation_v1.db` 9,334,784 B, `pragma integrity_check = ok`, sha256 `f6b0be03c9c0611f…`
+  - `nonsyncable_annotations` 8,731행 — dataset 1(하이라이트) 6,881건·69권(2022-12-08 ~ 2026-09-18), 2: 737, 3: 49, 7: 393, 8: 199, 10: 334 …
+  - 2026-06-25 이후 481행·173권 — YJR/My Clippings 로는 회수 불가였던 구간
+  - 보관: `~/kindle_annotation_backup/ksdk-recovered-scribe-20261230/`(읽기 전용) + 전체 백업 `KindleScribe-mtp-20261230-180746/`
+- **남은 것**: 이 DB 를 Notion 파이프라인에 넣는 일(Colorsoft 와 같은 `kindle/ksdk.py` 경로 — 책 원문 매칭은 Scribe 의 KFX 필요).
+  Scribe 탈옥(Véra 지원 5.17.1~5.20.3)은 회수 목적으로는 더 이상 필수가 아니다 — 무인 자동 업로드를 원할 때만 필요.
