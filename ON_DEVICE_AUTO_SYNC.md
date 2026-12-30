@@ -170,3 +170,20 @@
   - `documents/` 안의 `.txt`라 킨들 홈에 문서로 떴다.
 - **조치:** 그 줄을 지우고 완료 기록은 `ksdk_export/probe_extract.log`(`.log`는 홈에 안 뜸)에 남긴다. 같은 마커를 만들던 대안 스크립트 `tools/ksdk_push.sh`도 같이 고쳤다.
 - **기기 배치본과 저장소의 차이:** 기기 배치본에만 있던 "kingul이 꺼져 있으면 켜기" 블록을 저장소에 합쳤다. 교체 전에 해시를 비교했고(기기 `53bbfc66…` ≠ 저장소 `cb9a1dd8…`), 차이를 확인한 뒤 진행했다. 현재 기기와 저장소는 주석을 빼면 동일하다.
+
+### 홈 화면 스토어 추천 줄 비우기 (2026-12-30, 1단계 시험 — 진행 중)
+
+- **배경:** 이 기기는 광고 기기가 아니다(`com.lab126.adManager` `isAdUnitDevice=0`, `/var/local/adunits` 없음). 홈에 보이던 것은 아마존 **스토어 추천** 줄이다. 5.13.7 이후 새 홈에는 이걸 끄는 공식 스위치가 없다(설정 → Home and Library에는 "Library tab", "Reading options"뿐).
+- **헛짚은 것:** `adManager`의 `recommendedAdsPref`를 0으로 바꿔 재시작했지만 효과가 없었다. 원래 값 1로 되돌렸다.
+- **구조:**
+  - 홈의 추천 줄은 서버가 보낸 "캠페인" 13개다(`/var/local/cmm/home/<uuid>`, KU 가입 유도·개인화 추천·베스트셀러·Goodreads 등).
+  - 표시 순서는 `/var/local/cmm/home/group.json`의 `unpinned` 목록이 정한다.
+  - 원본 응답은 `home_response.json.gz`, 표지 이미지는 `/mnt/us/system/cmm/home/*.jpg`에 있다.
+  - 내 책 줄은 이 캐시와 무관하다.
+- **조치(1단계):** `cmm` 백업 후 `group.json`을 `{"pinned":{},"unpinned":[]}`로 비웠다.
+  - 백업: 기기 `/mnt/us/kingul/cmm_backup_20261230-101120.tar`, 맥 `~/kindle_annotation_backup/cmm-20261230-101119/`
+  - 홈이 다시 그려지자 스토어 추천 13줄이 사라졌다. `initctl restart kppmainapp` 뒤에도 비운 목록이 유지됐다.
+- **남은 것:**
+  - "Read your way", "Did you know", "Find your next great read" 세 장은 남았다. 문구가 `cmm` 캐시나 홈 앱 코드·언어 파일에 없다 → 이미지 배너이거나 다른 경로로 추정된다(미확인).
+  - 서버가 나중에 `group.json`을 다시 채우는지 지켜본 뒤 2단계(파일 잠금 또는 다시 비우는 데몬)를 판단한다.
+- **되돌리기:** `tar -C /var/local -xf /mnt/us/kingul/cmm_backup_20261230-101120.tar` 후 `initctl restart kppmainapp`
