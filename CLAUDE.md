@@ -96,7 +96,7 @@ Colorsoft·Scribe 두 기기 모두 하이라이트를 `.yjr` 과 `My Clippings.
   YJR 과 같은 **PRE-KL char offset** 이라 기존 fill 파이프라인·fingerprint
   체계와 그대로 호환. `My Clippings.txt` 는 POST-KL 이라 교차 dedup 은 여전히
   불가) ② **Scribe 회수 완료 (2026-12-30)** — Scribe 는 MTP 로 `system/` 을 노출해 탈옥 없이 `tools/mtp_full_backup.py` 로
-  KSDK DB 를 받았다(하이라이트 6,881건, `~/kindle_annotation_backup/ksdk-recovered-scribe-20261230/`). 초기화 금지는 유지
+  KSDK DB 를 받았다(하이라이트 6,881건, `~/kindle_annotation_backup/ksdk-recovered-scribe-20261230/`, OUTAGE §20). 초기화 금지는 유지
   ③ MRPI/KUAL ELF 문제 — noexec 아님(4개 위치 전부 실행 확인), 커뮤니티
   바이너리의 라이브러리 비호환으로 확정(미해결). 셸 스크립트 경로와
   WiFi 푸시(curl -T)는 동작.
