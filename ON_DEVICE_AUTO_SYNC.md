@@ -187,3 +187,29 @@
   - "Read your way", "Did you know", "Find your next great read" 세 장은 남았다. 문구가 `cmm` 캐시나 홈 앱 코드·언어 파일에 없다 → 이미지 배너이거나 다른 경로로 추정된다(미확인).
   - 서버가 나중에 `group.json`을 다시 채우는지 지켜본 뒤 2단계(파일 잠금 또는 다시 비우는 데몬)를 판단한다.
 - **되돌리기:** `tar -C /var/local -xf /mnt/us/kingul/cmm_backup_20261230-101120.tar` 후 `initctl restart kppmainapp`
+
+---
+
+## 6. Kindle Scribe (1세대, FW 5.19.6) — 탈옥과 배포 (2026-12-30)
+
+**기기**: Kindle Scribe 1세대, USB `idProduct` 39297(0x9981), Wi-Fi IP 192.168.0.38(DHCP)
+
+**하이라이트 회수 먼저 (탈옥 불필요)**
+- Scribe는 MTP로 `system/`까지 노출한다. `tools/mtp_full_backup.py`로 KSDK DB를 회수했다(KINDLE_ANNOTATION_OUTAGE.md §20).
+- MTP 주의: Calibre가 자동 연결해 USB를 독점한다(`ioreg … UsbExclusiveOwner`). macOS `ptpcamerad`/`icdd`도 MTP를 잡는다 → 여는 동안 반복 kill.
+
+**Véra 탈옥**
+- 책 두 권(`fontcal.azw3`, `ks-5.19.6-jb.azw3` — 다운로드 페이지 스크립트의 `${device}-${firmware}-jb.azw3` 규칙)을 MTP로 `documents/`에 넣었다.
+- **비행기 모드에서는 Véra 책이 흰 화면에서 멈췄다.** Wi-Fi를 켜고 다시 열자 성공했다(`privesc_marker.txt` `uid=0`, `libkh/`, `JAILBROKEN.txt`, jb.sh v2.7.0). → 공식 안내대로 Wi-Fi가 필요하다(실행 중 추가로 받는 것으로 추정).
+- Véra 지원 범위(페이지 데이터, 12-30 기준): KS 5.17.1 ~ 5.20.3.0.2
+
+**배포 (사용자 선택: 한글 자판, 텔넷 문서, Calibre 무선 연결 — 자동 업로드·표지 조명·컬렉션 제외)**
+- 텔넷 없이 MTP만으로 했다.
+  - `/mnt/us/emergency.sh` ← `tools/kindle_daemons/emergency_scribe.sh`
+  - `/mnt/us/kingul_bundle.tar` ← `make_scribe_bundle.py`(kingul 0.5 s 패치, 두 데몬, Calibre 클라이언트+설정, py3_slim, 썸네일)
+  - 첫 부팅 때 `emergency.sh`가 백그라운드로 풀고 데몬을 띄운다(`/mnt/us/kingul_boot.log`).
+- 모든 MTP 쓰기는 `tools/mtp_put.py`(Delete+Send)로 하고, 다시 내려받아 sha256으로 대조했다.
+  - `mtp-sendfile`은 이 기기에서 폴더를 못 찾는다(libmtp 미등록 기기 → PROPLIST 플래그 없음).
+- **확인 (19:07)**: 텔넷 루트 192.168.0.38, `/etc/upstart/kmc.conf`가 `emergency.sh`를 부름, kingul·트리거 데몬 실행, 한글 입력 정상, Calibre 무선 연결 성공.
+- **트리거 문서 형식 함정**: Scribe는 calibre가 만든 **옛 MOBI(KF7)를 "Unable to open item"으로 거부**했다(EBOK·PDOC 모두). **AZW3(KF8) + EXTH 501을 PDOC로 패치**한 판으로 바꾸자 열렸다. 기기 문서는 `telnet-15min.azw3`, `calibre-connect.azw3`.
+- Calibre 상태(driveinfo/books.json)와 GitHub 토큰은 묶음에 넣지 않았다 — Scribe가 자기 기기 ID를 새로 만든다. Calibre는 무선 기기를 한 번에 하나만 받는다(Colorsoft와 동시 연결 불가).
